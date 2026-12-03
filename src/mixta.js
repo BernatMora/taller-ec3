@@ -129,3 +129,42 @@ export function vigaMixtaPrincipal(p, d) {
   return { pp, qd, FGc, FQc, Fdc, MEdc, VEdc, Mpl, divisor, iz, lLT, aLT, phi, chiLT, MbRd, FG, FQ, Fd, MEd, VEd, beff, alfa, Pacero, Phorm, kl, PRd, b0,
     hc, Ncf, Npla, Nc, eta, etaMin, Fca, hn, MRd, Av, VplRd, hwtw, limAlma, dx, dF, vEd, vMax, fyd, Asf, n0, nL, I0, IL, wG, wT, wQ, w, relacion: Lm / w };
 }
+
+// Losa mixta apuntalada (EN 1994-1-1 cap. 9) — basado en SX009. Por metro de ancho (b = 1000 mm).
+export function losaMixta(d) {
+  const { fyp, t, Ap, Ip, MpaRk, MposRk, MnegRk, RwRk, tauRk, ht, hp, dp, eG, bAla, b0, bw, fck, Ecm, Lp, L,
+    gp, gc, g1 = gp + gc, q1, q2, MgNeg, MqNeg, Fg, Fq, g2, q, psi1 = 0.7 } = d;
+  const Ea = 210000, b = 1000, fcd = fck / 1.5, hc = ht - hp;
+  // Fase de construcción (chapa como encofrado, vano entre puntales Lp)
+  const Mgpos = 0.078 * gp * Lp ** 2 + 0.094 * gc * Lp ** 2, Mqpos = 0.094 * q2 * Lp ** 2;
+  const MposEd = 1.35 * Mgpos + 1.5 * Mqpos, MnegEd = 1.35 * MgNeg + 1.5 * MqNeg, FEd = 1.35 * Fg + 1.5 * Fq;
+  const inter = MnegEd / MnegRk + FEd / RwRk;
+  const sigma = Mgpos * 1e6 / Ip * (hp - eG), epsS = Math.sqrt(235 / sigma);
+  const lp = (bAla / t) / (28.4 * epsS * Math.sqrt(4));
+  const rho = lp <= 0.673 ? 1 : Math.min(1, (lp - 0.22) / lp ** 2);
+  const ds = (2.65 * gp + 3.4 * gc) * (Lp * 1000) ** 4 / (384 * Ea * Ip);
+  // Losa mixta, vano L simplemente apoyado
+  const qd = 1.35 * (g1 + g2) + 1.5 * q, MEd = qd * L ** 2 / 8, VEd = qd * L / 2;
+  const xpl = Ap * fyp / (0.85 * b * fcd), Mpl = Ap * fyp * (dp - xpl / 2) / 1e6;
+  const tauRd = tauRk / 1.25, Lx = Ap * fyp / (b * tauRd);
+  let ratioMax = 0, xCrit = 0;
+  for (let i = 1; i < 200; i++) {
+    const x = L * i / 200, M = qd * x / 2 * (L - x);
+    const MRd = x * 1000 >= Lx ? Mpl : MpaRk + (Mpl - MpaRk) * x * 1000 / Lx;
+    if (M / MRd > ratioMax) { ratioMax = M / MRd; xCrit = x; }
+  }
+  const k = Math.min(2, 1 + Math.sqrt(200 / dp)), rhoL = Math.min(0.02, Ap / (bw * dp));
+  const VRdc = 0.18 / 1.5 * k * (100 * rhoL * fck) ** (1 / 3) * bw * dp / 1e3;
+  const vmin = 0.035 * k ** 1.5 * Math.sqrt(fck), VRdmin = vmin * bw * dp / 1e3, VvRd = Math.max(VRdc, VRdmin);
+  const AsMin = 0.004 * b * hc;
+  const n = Ea / ((Ecm + Ecm / 3) / 2);
+  const xc = n * Ap / b * (Math.sqrt(1 + 2 * b * dp / (n * Ap)) - 1);
+  const Ibc = b * xc ** 3 / (3 * n) + Ap * (dp - xc) ** 2 + Ip;
+  const xu = (b * hc ** 2 / 2 + b0 * hp * (ht - hp / 2) + n * Ap * dp) / (b * hc + b0 * hp + n * Ap);
+  const Ibu = b * hc ** 3 / (12 * n) + b * hc / n * (xu - hc / 2) ** 2 + b0 * hp ** 3 / (12 * n) + b0 * hp / n * (ht - xu - hp / 2) ** 2 + Ap * (dp - xu) ** 2 + Ip;
+  const Ib = (Ibc + Ibu) / 2, Lm = L * 1000;
+  const dg = 0.0068 * g2 * Lm ** 4 / (Ea * Ib), dq = 0.0099 * psi1 * q * Lm ** 4 / (Ea * Ib);
+  const G1p = g1 * L / 2, dG = 0.01146 * G1p * 1000 * Lm ** 3 / (Ea * Ib), dc = dG + dg + dq;
+  return { hc, g1, Mgpos, Mqpos, MposEd, MnegEd, FEd, inter, sigma, epsS, lp, rho, ds, dsMax: Lp * 1000 / 180,
+    qd, MEd, VEd, fcd, xpl, Mpl, tauRd, Lx, ratioMax, xCrit, k, rhoL, VRdc, vmin, VRdmin, VvRd, AsMin, n, xc, Ibc, xu, Ibu, Ib, dg, dq, G1p, dG, dc, dcMax: Lm / 250 };
+}

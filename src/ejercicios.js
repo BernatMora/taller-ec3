@@ -198,4 +198,10 @@ export const EJERCICIOS = [
     enunciado: "Viga principal de 9 m, IPE 400 de S355, que recibe dos vigas secundarias IPE 270 (0,354 kN/m) a los tercios; las secundarias tienen 6 m de luz. Losa de 140 mm de C25/30 sobre chapa de 58 mm con los nervios paralelos a la viga (2,62 kN/m², como en el ejemplo). Tabiquería 0,75, uso 2,5 y construcción 0,75 kN/m². Sin apuntalar: comprueba el perfil solo durante el hormigonado (pandeo lateral entre secundarias) y la viga mixta en la fase final con 31 conectores Ø19 entre cada apoyo y la carga.",
     datos: { perfil: "IPE 400", acero: "S355", hormigon: "C25/30", L: 9, a: 3, Ls: 6, glosa: 2.62, gsec: 0.354, gk: 0.75, qk: 2.5, qc: 0.75, h: 140, hp: 58, b1: 62, b2: 101, nCon: 31, dc: 19, hsc: 100, fusc: 450, sf: 200 },
   },
+  {
+    id: "losa-mixta", ref: "SX009", tipo: "losa_mixta", tema: "Estructuras mixtas",
+    titulo: "Losa mixta de 120 mm con chapa colaborante, apuntalada",
+    enunciado: "Forjado de hotel con losa de 120 mm (C25/30) sobre chapa de 45 mm y 0,778 mm de espesor, con luz de 3,6 m entre vigas y un puntal a mitad (1,8 m). Datos de la chapa del catálogo del fabricante. Comprueba la chapa como encofrado (resistencia y flecha) y la losa mixta terminada (flexión, rasante, cortante, fisuración y flecha) con acabados de 1,2 kN/m² y sobrecarga de 5 kN/m². Los momentos negativos y reacciones de la fase de construcción vienen de un cálculo de viga continua.",
+    datos: { fyp: 320, t: 0.778, Ap: 955, Ip: 330000, eG: 19, bAla: 30, MpaRk: 5.29, MposRk: 3.41, MnegRk: 2.86, RwRk: 34, tauRk: 0.306, ht: 120, hp: 45, dp: 101, b0: 650, bw: 400, fck: 25, Ecm: 31000, Lp: 1.8, L: 3.6, gp: 0.09, gc: 2.6, q2: 1.5, MgNeg: 1.01, MqNeg: 0.55, Fg: 5.75, Fq: 3.15, g1: 2.6, g2: 1.2, q: 5, psi1: 0.7 },
+  },
 ];

@@ -556,3 +556,14 @@ test("SX015 viga mixta principal", async () => {
   cerca(r.wG, 27.3, 0.01); cerca(r.wT, 2.6, 0.03); cerca(r.wQ, 6.7, 0.01); cerca(r.w, 36.6, 0.01);
   cerca(r.lLT, 300 / 3.95 / 85, 0.005); // SN002 actual (el SX015 usa 89)
 });
+
+test("SX009 losa mixta", async () => {
+  const mx = await import("../src/mixta.js");
+  const r = mx.losaMixta({ fyp: 320, t: 0.778, Ap: 955, Ip: 330000, eG: 19, bAla: 30, MpaRk: 5.29, MposRk: 3.41, MnegRk: 2.86, RwRk: 34, tauRk: 0.306, ht: 120, hp: 45, dp: 101, b0: 650, bw: 400, fck: 25, Ecm: 31000, Lp: 1.8, L: 3.6, gp: 0.09, gc: 2.6, q2: 1.5, MgNeg: 1.01, MqNeg: 0.55, Fg: 5.75, Fq: 3.15, g1: 2.6, g2: 1.2, q: 5, psi1: 0.7 });
+  cerca(r.MposEd, 1.78, 0.005); cerca(r.MnegEd, 2.18, 0.005); cerca(r.FEd, 12.5, 0.005); cerca(r.inter, 1.13, 0.005);
+  cerca(r.sigma, 63.8, 0.01); cerca(r.lp, 0.36, 0.02); cerca(r.ds, 3.6, 0.01); cerca(r.MEd, 20.5, 0.003); cerca(r.VEd, 22.7, 0.003);
+  cerca(r.xpl, 21.6, 0.003); cerca(r.Mpl, 27.5, 0.003); cerca(r.Lx, 1247, 0.002); cerca(r.AsMin, 300, 0.001);
+  cerca(r.xc, 35.4, 0.01); cerca(r.Ibc, 5.92e6, 0.01); cerca(r.xu, 58.3, 0.001); cerca(r.Ib, 9.7e6, 0.01);
+  cerca(r.dG, 1.23, 0.01); cerca(r.dg, 0.67, 0.01); cerca(r.dq, 2.86, 0.01); cerca(r.dc, 4.76, 0.01);
+  cerca(r.k, 2, 0.001); cerca(r.VRdc, 35.7, 0.003); // EC2 limita k a 2 (el SX usa 2,4 → 42,8)
+});

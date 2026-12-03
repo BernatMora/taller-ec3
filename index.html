@@ -650,7 +650,7 @@ function esquema(tipo, d) {
     s += cota(xR + 70, yC, xR + 70, yb, `h = ${fmt(d.h, 2)} m`);
     s += `<text class="dimtxt" x="${xL + 12}" y="${yA + 20}">α = ${fmt(d.alfa, 1)}°</text>`;
     s += `<text class="dimtxt" x="${xC}" y="20" text-anchor="middle">Cargas de viento por pórtico [kN/m], s = ${fmt(d.s, 2)} m, c<tspan font-size="9" dy="3">pi</tspan><tspan dy="-3"> = ${fmt(d.cpi, 1)}</tspan></text>`;
-  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal"].includes(tipo)) {
+  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta"].includes(tipo)) {
     const x0 = 40, x1 = 400, yb = 170;
     const n = 14;
     for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n; s += flecha(x, yb - 55, x, yb - 6); }
@@ -998,6 +998,27 @@ function esquema(tipo, d) {
       s += `<text class="dimtxt" x="${cx}" y="${yF + p.h * sc + 34}" text-anchor="middle">nervios paralelos, h<tspan font-size="8" dy="3">p</tspan><tspan dy="-3"> = ${d.hp}</tspan></text>`;
       s += `<text class="dimtxt" x="${cx}" y="${yT - 12}" text-anchor="middle">sección transversal</text>`;
     }
+  } else if (tipo === "losa_mixta") {
+    // Alzado: losa entre vigas con puntales provisionales
+    const x0 = 40, x1 = 520, yb = 70, nv = Math.max(1, Math.round(d.L / d.Lp));
+    s += `<rect x="${x0}" y="${yb - 10}" width="${x1 - x0}" height="10" fill="var(--muted)" opacity=".25"/><line class="barra" x1="${x0}" y1="${yb}" x2="${x1}" y2="${yb}"/>`;
+    s += apoyoArt(x0, yb) + apoyoArt(x1, yb);
+    for (let i = 1; i < nv; i++) { const x = x0 + (x1 - x0) * i / nv; s += `<path d="M${x} ${yb} V${yb + 30} M${x - 8} ${yb + 30} H${x + 8}" stroke="var(--muted)" stroke-width="2" stroke-dasharray="4 2"/><text class="dimtxt" x="${x + 6}" y="${yb + 24}">P</text>`; }
+    s += cota(x0, yb + 54, x0 + (x1 - x0) / nv, yb + 54, `L<tspan font-size="8" dy="3">p</tspan><tspan dy="-3"> = ${fmt(d.Lp, 2)} m</tspan>`) + cota(x0, yb + 82, x1, yb + 82, `L = ${fmt(d.L, 2)} m (vigas)`);
+    s += `<text class="dimtxt" x="${x0}" y="${yb - 22}">P = puntal provisional durante el hormigonado</text>`;
+    // Sección de la losa sobre la chapa grecada
+    const sc = 0.75, sx = 60, yT = 175, yP = yT + (d.ht - d.hp) * sc, yB = yT + d.ht * sc, paso = 150 * sc, nerv = (d.b0 / 1000) * 150 * sc;
+    const ancho = 3 * paso, top = nerv * 0.55, bot = nerv * 0.45;
+    const pts = [[sx, yP]];
+    for (let i = 0; i < 3; i++) { const c = sx + paso * (i + 0.5); pts.push([c - nerv / 2 - top / 2, yP], [c - bot, yB], [c + bot, yB], [c + nerv / 2 + top / 2, yP]); }
+    pts.push([sx + ancho, yP]);
+    const ch = pts.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ");
+    s += `<path d="M${sx} ${yT} H${sx + ancho} ${pts.slice().reverse().map(([x, y]) => `L${x} ${y}`).join(" ")} Z" fill="var(--muted)" opacity=".22"/>`;
+    s += `<path d="${ch}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
+    const dimV = (x, y1, y2, t) => `<path class="dim" d="M${x} ${y1} V${y2} M${x - 4} ${y1} h8 M${x - 4} ${y2} h8"/><text class="dimtxt" x="${x + 6}" y="${(y1 + y2) / 2 + 4}">${t}</text>`;
+    s += dimV(sx + ancho + 12, yT, yB, `h<tspan font-size="8" dy="3">t</tspan><tspan dy="-3"> = ${d.ht}</tspan>`) + dimV(sx + ancho + 62, yP, yB, `h<tspan font-size="8" dy="3">p</tspan><tspan dy="-3"> = ${d.hp}</tspan>`);
+    s += `<path class="dim" d="M${sx - 10} ${yT + d.dp * sc} H${sx + ancho + 10}" stroke-dasharray="3 3"/><text class="dimtxt" x="${sx + 4}" y="${yT + 14}">d<tspan font-size="8" dy="3">p</tspan><tspan dy="-3"> = ${d.dp} hasta el c.d.g. de la chapa</tspan></text>`;
+    s += `<text class="dimtxt" x="${sx}" y="${yB + 20}">chapa t = ${d.t} mm · f<tspan font-size="8" dy="3">yp</tspan><tspan dy="-3"> = ${d.fyp} · A</tspan><tspan font-size="8" dy="3">p</tspan><tspan dy="-3"> = ${d.Ap} mm²/m · hormigón f</tspan><tspan font-size="8" dy="3">ck</tspan><tspan dy="-3"> = ${d.fck}</tspan></text>`;
   } else if (tipo === "pilar_esquina_sea") {
     const x = 170, top = 50, bot = 280, qy = 1.5 * d.wy * d.by, qz = 1.5 * d.wz * d.bz;
     s += `<line class="barra" x1="${x}" y1="${top}" x2="${x}" y2="${bot}"/>` + apoyoArt(x, top, false);
