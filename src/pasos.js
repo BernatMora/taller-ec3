@@ -1606,3 +1606,64 @@ TIPOS.union_autorroscante = {
     ];
   },
 };
+
+TIPOS.montante_flexocompresion = {
+  nombre: "Montante de doble C conformada a compresión y flexión (viento)",
+  norma: NORMA_CF,
+  campos: [
+    { k: "A", t: "num", n: "Área bruta A", u: "mm²" },
+    { k: "Aeff", t: "num", n: "Área eficaz a compresión Aeff", u: "mm²" },
+    { k: "Weff", t: "num", n: "Módulo eficaz mínimo Weff,y", u: "mm³" },
+    { k: "Iy", t: "num", n: "Inercia Iy", u: "mm⁴" },
+    { k: "Iz", t: "num", n: "Inercia Iz", u: "mm⁴" },
+    { k: "Iw", t: "num", n: "Constante de alabeo Iw", u: "mm⁶" },
+    { k: "It", t: "num", n: "Módulo de torsión It", u: "mm⁴" },
+    { k: "fyb", t: "num", n: "Límite elástico fyb", u: "N/mm²" },
+    { k: "H", t: "num", n: "Altura del montante H", u: "m" },
+    { k: "L", t: "num", n: "Luz del forjado que apoya", u: "m" },
+    { k: "s", t: "num", n: "Separación entre montantes", u: "m" },
+    { k: "gk", t: "num", n: "Carga permanente del forjado", u: "kN/m²" },
+    { k: "qk", t: "num", n: "Sobrecarga del forjado", u: "kN/m²" },
+    { k: "Q", t: "num", n: "Carga ELU de plantas superiores", u: "kN" },
+    { k: "wk", t: "num", n: "Presión de viento", u: "kN/m²" },
+  ],
+  pasos(d) {
+    const NEd = (1.35 * d.gk * d.s + 1.5 * d.qk * d.s) * d.L / 2 + d.Q;
+    const qw = d.wk * d.s, MEd = 1.5 * qw * d.H ** 2 / 8;
+    const r = cf.montanteFlexocompresion(d, { H: d.H, NEd, MEd });
+    const ok = (x) => (x <= 1 ? "CUMPLE" : "NO CUMPLE");
+    return [
+      num({ titulo: "Axil de cálculo (muro exterior: forjado a un solo lado)", simbolo: "N<sub>Ed</sub>", unidad: "kN", valor: NEd, dec: 2,
+        formula: "N<sub>Ed</sub> = (1,35q<sub>G</sub> + 1,5q<sub>Q</sub>)·L/2 + Q", sustitucion: `(1,35·${fmt(d.gk * d.s, 2)} + 1,5·${fmt(d.qk * d.s, 2)})·${d.L}/2 + ${d.Q} = ${fmt(NEd, 2)} kN`, ref: "EN 1990" }),
+      num({ titulo: "Momento por viento", simbolo: "M<sub>y,Ed</sub>", unidad: "kNm", valor: MEd, dec: 3, tol: 0.02,
+        formula: "M<sub>y,Ed</sub> = 1,5·q<sub>w</sub>·H²/8 ; q<sub>w</sub> = w·s", sustitucion: `1,5·${fmt(qw, 4)}·${d.H}²/8 = ${fmt(MEd, 3)} kNm`,
+        nota: "El SX027 combina el viento sin la sobrecarga reducida: es una simplificación del ejemplo." }),
+      num({ titulo: "Resistencia de la sección", simbolo: "η<sub>sec</sub>", unidad: "", valor: r.seccion, dec: 3,
+        formula: "N<sub>Ed</sub>/(A<sub>eff</sub>f<sub>yb</sub>) + M<sub>y,Ed</sub>/(W<sub>eff</sub>f<sub>yb</sub>) ≤ 1 (doble simetría: e<sub>N</sub> = 0)", sustitucion: `${ratio(NEd, r.NRk)} + ${ratio(MEd, r.MRk)} = ${fmt(r.seccion, 3)} → ${ok(r.seccion)}`, ref: "EN 1993-1-3 §6.1.9" }),
+      num({ titulo: "Pandeo por flexión, eje y", simbolo: "χ<sub>y</sub>", unidad: "", valor: r.by.chi, dec: 3,
+        formula: "λ̄ = (L<sub>cr</sub>/i)·√(A<sub>eff</sub>/A)/λ₁ ; curva a (α = 0,21)", sustitucion: `λ₁ = ${fmt(r.l1, 2)} ; λ̄<sub>y</sub> = (${d.H * 1000}/${fmt(r.iy, 1)})·√(${d.Aeff}/${d.A})/${fmt(r.l1, 2)} = ${fmt(r.ly, 3)} → χ<sub>y</sub> = ${fmt(r.by.chi, 3)}`, ref: "EN 1993-1-3 §6.2.2 y Tabla 6.3" }),
+      num({ titulo: "Pandeo por flexión, eje z", simbolo: "χ<sub>z</sub>", unidad: "", valor: r.bz.chi, dec: 3,
+        formula: "Igual con i<sub>z</sub> ; curva b (α = 0,34)", sustitucion: `λ̄<sub>z</sub> = ${fmt(r.lz, 3)} ; φ = ${fmt(r.bz.phi, 3)} → χ<sub>z</sub> = ${fmt(r.bz.chi, 3)}` }),
+      num({ titulo: "Axil crítico de pandeo por torsión", simbolo: "N<sub>cr,T</sub>", unidad: "kN", valor: r.NcrT, dec: 2,
+        formula: "N<sub>cr,T</sub> = (GI<sub>t</sub> + π²EI<sub>w</sub>/l<sub>T</sub>²)/i₀² ; i₀² = i<sub>y</sub>² + i<sub>z</sub>² (centro de esfuerzos cortantes = c.d.g.)", sustitucion: `i₀² = ${fmt(r.i02, 0)} mm² → ${fmt(r.NcrT, 2)} kN`, ref: "EN 1993-1-3 §6.2.3",
+        nota: "Sección doblemente simétrica: el pandeo por flexión-torsión coincide con el de torsión." }),
+      num({ titulo: "Pandeo por torsión", simbolo: "χ<sub>T</sub>", unidad: "", valor: r.bT.chi, dec: 3,
+        formula: "λ̄<sub>T</sub> = √(A<sub>eff</sub>f<sub>yb</sub>/N<sub>cr,T</sub>) ; curva b", sustitucion: `λ̄<sub>T</sub> = ${fmt(r.lT, 3)} → χ<sub>T</sub> = ${fmt(r.bT.chi, 3)}` }),
+      num({ titulo: "Momento crítico de pandeo lateral", simbolo: "M<sub>cr</sub>", unidad: "kNm", valor: r.Mcr, dec: 2,
+        formula: "M<sub>cr</sub> = C₁·π²EI<sub>z</sub>/L²·√(I<sub>w</sub>/I<sub>z</sub> + L²GI<sub>t</sub>/(π²EI<sub>z</sub>)) ; C₁ = 1,127 (carga uniforme)", sustitucion: `= ${fmt(r.Mcr, 2)} kNm`, ref: "SN003" }),
+      num({ titulo: "Pandeo lateral", simbolo: "χ<sub>LT</sub>", unidad: "", valor: r.bLT.chi, dec: 3,
+        formula: "λ̄<sub>LT</sub> = √(W<sub>eff</sub>f<sub>yb</sub>/M<sub>cr</sub>) ; curva b", sustitucion: `λ̄<sub>LT</sub> = √(${fmt(r.MRk, 3)}/${fmt(r.Mcr, 2)}) = ${fmt(r.lLT, 3)} → χ<sub>LT</sub> = ${fmt(r.bLT.chi, 3)}` }),
+      num({ titulo: "Coeficiente de momento equivalente por pandeo lateral", simbolo: "C<sub>mLT</sub>", unidad: "", valor: r.CmLT, dec: 3,
+        formula: "C<sub>mLT</sub> = C<sub>my</sub>²·a<sub>LT</sub>/√[(1 − N<sub>Ed</sub>/N<sub>cr,z</sub>)(1 − N<sub>Ed</sub>/N<sub>cr,T</sub>)] ≥ 1 ; a<sub>LT</sub> = 1 − I<sub>t</sub>/I<sub>y</sub>",
+        sustitucion: `N<sub>cr,y</sub> = ${fmt(r.Ncry, 0)} ; N<sub>cr,z</sub> = ${fmt(r.Ncrz, 1)} kN ; ε<sub>y</sub> = ${fmt(r.ey, 3)} ; C<sub>my</sub> = ${fmt(r.Cmy, 3)} → C<sub>mLT</sub> = ${fmt(r.CmLT, 3)}`, ref: "EN 1993-1-1 Anejo A" }),
+      num({ titulo: "Factor de interacción", simbolo: "k<sub>yy</sub>", unidad: "", valor: r.kyy, dec: 3,
+        formula: "k<sub>yy</sub> = C<sub>my</sub>C<sub>mLT</sub>·μ<sub>y</sub>/(1 − N<sub>Ed</sub>/N<sub>cr,y</sub>) ; μ = (1 − N/N<sub>cr</sub>)/(1 − χN/N<sub>cr</sub>)", sustitucion: `μ<sub>y</sub> = ${fmt(r.muy, 3)} → k<sub>yy</sub> = ${fmt(r.kyy, 3)} ; μ<sub>z</sub> = ${fmt(r.muz, 3)} → k<sub>zy</sub> = ${fmt(r.kzy, 3)}`,
+        nota: "Como el SX027, k<sub>zy</sub> se toma sin el factor 0,6√(w<sub>y</sub>/w<sub>z</sub>) del Anejo A, del lado de la seguridad." }),
+      num({ titulo: "Interacción en el plano (eje y)", simbolo: "η₁", unidad: "", valor: r.eta1, dec: 3,
+        formula: "N<sub>Ed</sub>/(χ<sub>y</sub>N<sub>Rk</sub>) + k<sub>yy</sub>M<sub>y,Ed</sub>/(χ<sub>LT</sub>M<sub>y,Rk</sub>) ≤ 1", sustitucion: `${fmt(NEd / (r.by.chi * r.NRk), 3)} + ${fmt(r.kyy * MEd / (r.bLT.chi * r.MRk), 3)} = ${fmt(r.eta1, 3)} → ${ok(r.eta1)}`, ref: "EN 1993-1-1 §6.3.3" }),
+      num({ titulo: "Interacción fuera del plano (eje z)", simbolo: "η₂", unidad: "", valor: r.eta2, dec: 3,
+        formula: "N<sub>Ed</sub>/(χ<sub>z</sub>N<sub>Rk</sub>) + k<sub>zy</sub>M<sub>y,Ed</sub>/(χ<sub>LT</sub>M<sub>y,Rk</sub>) ≤ 1", sustitucion: `${fmt(NEd / (r.bz.chi * r.NRk), 3)} + ${fmt(r.kzy * MEd / (r.bLT.chi * r.MRk), 3)} = ${fmt(r.eta2, 3)} → ${ok(r.eta2)}`,
+        nota: `El SX027 usa χ<sub>z</sub>. Con mín(χ<sub>z</sub>, χ<sub>T</sub>) = ${fmt(Math.min(r.bz.chi, r.bT.chi), 3)}, como pide EN 1993-1-3 §6.2.3, sale ${fmt(r.eta2T, 3)}: sigue cumpliendo.` }),
+    ];
+  },
+};

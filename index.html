@@ -576,7 +576,7 @@ function esquema(tipo, d) {
     s += cota(xR + 70, yC, xR + 70, yb, `h = ${fmt(d.h, 2)} m`);
     s += `<text class="dimtxt" x="${xL + 12}" y="${yA + 20}">α = ${fmt(d.alfa, 1)}°</text>`;
     s += `<text class="dimtxt" x="${xC}" y="20" text-anchor="middle">Cargas de viento por pórtico [kN/m], s = ${fmt(d.s, 2)} m, c<tspan font-size="9" dy="3">pi</tspan><tspan dy="-3"> = ${fmt(d.cpi, 1)}</tspan></text>`;
-  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante"].includes(tipo)) {
+  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion"].includes(tipo)) {
     const x0 = 40, x1 = 400, yb = 170;
     const n = 14;
     for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n; s += flecha(x, yb - 55, x, yb - 6); }
@@ -824,6 +824,21 @@ function esquema(tipo, d) {
     s += cota(x0 - 16, y0, x0 - 16, y0 + d.e2 * sc, `e₂ = ${d.e2}`);
     s += flecha(x0 + Lm + 10, y0 + wm + 60, x0 + Lm + 70, y0 + wm + 60) + `<text class="cargatxt" x="${x0 + Lm - 40}" y="${y0 + wm + 80}">N<tspan font-size="9" dy="3">Ed</tspan><tspan dy="-3"> = ${d.NEd} kN</tspan></text>`;
     s += `<text class="dimtxt" x="40" y="315">${d.nf} tornillos autorroscantes Ø${d.d} · F<tspan font-size="8" dy="3">v,Rk</tspan><tspan dy="-3"> = ${d.FvRk} kN</tspan></text>`;
+
+  } else if (tipo === "montante_flexocompresion") {
+    const x = 170, top = 50, bot = 280;
+    const NEd = (1.35 * d.gk * d.s + 1.5 * d.qk * d.s) * d.L / 2 + d.Q;
+    s += `<line class="barra" x1="${x}" y1="${top}" x2="${x}" y2="${bot}"/>` + apoyoArt(x, bot) + apoyoArt(x, top, false);
+    s += flecha(x, 8, x, top - 20) + `<text class="cargatxt" x="${x + 12}" y="20">N<tspan font-size="9" dy="3">Ed</tspan><tspan dy="-3"> = ${fmt(NEd, 2)} kN</tspan></text>`;
+    for (let k = 0; k <= 8; k++) { const y = top + 8 + ((bot - top - 16) * k) / 8; s += flecha(x - 70, y, x - 6, y); }
+    s += `<text class="cargatxt" x="20" y="${top - 4}">viento ${fmt(d.wk, 3)} kN/m²</text>`;
+    s += cota(x + 40, top, x + 40, bot, `H = ${fmt(d.H, 2)} m`);
+    // Doble C espalda con espalda (h 150, b 40, c 15)
+    const sc = 1.3, cx = 420, y0 = 70, g = { hp: 148.8, bp1: 38.8, bp2: 38.8, cp: 14.4 };
+    s += seccionCSvg(g, cx + 2, y0, sc);
+    s += `<g transform="translate(${2 * cx - 2} 0) scale(-1 1)">${seccionCSvg(g, cx + 2, y0, sc)}</g>`;
+    s += `<text class="dimtxt" x="${cx}" y="${y0 + g.hp * sc + 24}" text-anchor="middle">2 C 150×40×15×1,2 unidas por el dorso</text>`;
+    s += `<text class="dimtxt" x="${cx}" y="${y0 + g.hp * sc + 40}" text-anchor="middle">A<tspan font-size="8" dy="3">eff</tspan><tspan dy="-3"> = ${d.Aeff} mm² · W</tspan><tspan font-size="8" dy="3">eff</tspan><tspan dy="-3"> = ${d.Weff} mm³</tspan></text>`;
   }
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Esquema del ejercicio">${s}</svg>`;
 }

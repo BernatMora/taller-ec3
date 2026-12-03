@@ -182,3 +182,32 @@ export function tornilloAutorroscante({ d, t, t1, fu, nf, Anet, FvRk, gM2 = 1.25
   const FRd = Math.min(FbRd, FnRd / nf, FvRd);
   return { a1, alfa, FbRd, FnRd, FvRd, FRd };
 }
+
+// Montante a compresión y flexión (SX027): pandeo por flexión, torsión y lateral, interacción Anejo A (método 1)
+const chiCurva = (l, a) => { const f = 0.5 * (1 + a * (l - 0.2) + l * l); return { phi: f, chi: Math.min(1, 1 / (f + Math.sqrt(f * f - l * l))) }; };
+export function montanteFlexocompresion(p, { H, NEd, MEd, C1 = 1.127, ay = 0.21, az = 0.34, aT = 0.34, aLT = 0.34, E = 210000, G = 81000 }) {
+  const { A, Aeff, Iy, Iz, Iw, It, Weff, fyb } = p;
+  const iy = Math.sqrt(Iy / A), iz = Math.sqrt(Iz / A), L = H * 1000;
+  const NRk = Aeff * fyb / 1e3, MRk = Weff * fyb / 1e6;
+  const l1 = Math.PI * Math.sqrt(E / fyb), beta = Math.sqrt(Aeff / A);
+  const ly = L / iy / l1 * beta, lz = L / iz / l1 * beta;
+  const by = chiCurva(ly, ay), bz = chiCurva(lz, az);
+  const i02 = iy ** 2 + iz ** 2;
+  const NcrT = (G * It + Math.PI ** 2 * E * Iw / L ** 2) / i02 / 1e3;
+  const lT = Math.sqrt(NRk / NcrT), bT = chiCurva(lT, aT);
+  const Mcr = C1 * Math.PI ** 2 * E * Iz / L ** 2 * Math.sqrt(Iw / Iz + L ** 2 * G * It / (Math.PI ** 2 * E * Iz)) / 1e6;
+  const lLT = Math.sqrt(MRk / Mcr), bLT = chiCurva(lLT, aLT);
+  const Ncry = Math.PI ** 2 * E * Iy / L ** 2 / 1e3, Ncrz = Math.PI ** 2 * E * Iz / L ** 2 / 1e3;
+  const muy = (1 - NEd / Ncry) / (1 - by.chi * NEd / Ncry), muz = (1 - NEd / Ncrz) / (1 - bz.chi * NEd / Ncrz);
+  const Cmy0 = 1 + 0.03 * NEd / Ncry; // carga uniforme, biapoyado (Anejo A Tabla A.2)
+  const ey = MEd * 1e6 / (NEd * 1e3) * Aeff / Weff, aLTc = 1 - It / Iy;
+  const Cmy = Cmy0 + (1 - Cmy0) * Math.sqrt(ey) * aLTc / (1 + Math.sqrt(ey) * aLTc);
+  const CmLT = Math.max(1, Cmy ** 2 * aLTc / Math.sqrt((1 - NEd / Ncrz) * (1 - NEd / NcrT)));
+  const kyy = Cmy * CmLT * muy / (1 - NEd / Ncry), kzy = Cmy * CmLT * muz / (1 - NEd / Ncry);
+  const seccion = NEd / NRk + MEd / MRk;
+  const eta1 = NEd / (by.chi * NRk) + kyy * MEd / (bLT.chi * MRk);
+  const eta2 = NEd / (bz.chi * NRk) + kzy * MEd / (bLT.chi * MRk);
+  const chiMin = Math.min(bz.chi, bT.chi);
+  const eta2T = NEd / (chiMin * NRk) + kzy * MEd / (bLT.chi * MRk);
+  return { iy, iz, NRk, MRk, l1, ly, lz, by, bz, i02, NcrT, lT, bT, Mcr, lLT, bLT, Ncry, Ncrz, muy, muz, Cmy0, ey, aLTc, Cmy, CmLT, kyy, kzy, seccion, eta1, eta2, eta2T };
+}

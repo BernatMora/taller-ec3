@@ -502,3 +502,13 @@ test("SX028 unión con tornillos autorroscantes", () => {
   cerca(r.a1, 1.373, 0.001); cerca(r.alfa, 1.498, 0.001); cerca(r.FbRd, 3.68, 0.002);
   cerca(r.FnRd, 93.95, 0.001); cerca(r.FvRd, 10.8, 0.001); cerca(3 / r.FRd, 0.815, 0.002);
 });
+
+test("SX027 montante doble C a compresión y flexión", () => {
+  const NEd = (1.35 * 0.6 + 1.5 * 1.5) * 5 / 2 + 5, MEd = 1.5 * 0.704 * 0.6 * 2.75 ** 2 / 8;
+  cerca(NEd, 12.65, 0.001); cerca(MEd, 0.6, 0.002);
+  const r = cf.montanteFlexocompresion({ A: 592, Aeff: 322, Iy: 1.936e6, Iz: 19.13e4, Iw: 4.931e8, It: 266, Weff: 22268, fyb: 350 }, { H: 2.75, NEd, MEd });
+  cerca(r.seccion, 0.189, 0.005); cerca(r.ly, 0.461, 0.002); cerca(r.by.chi, 0.936, 0.002); cerca(r.lz, 1.466, 0.002); cerca(r.bz.chi, 0.355, 0.003);
+  cerca(r.NcrT, 43.57, 0.002); cerca(r.bT.chi, 0.305, 0.003); cerca(r.Mcr, 3.23, 0.003); cerca(r.lLT, 1.553, 0.002); cerca(r.bLT.chi, 0.323, 0.003);
+  cerca(r.Ncry, 531, 0.002); cerca(r.Ncrz, 52, 0.01); cerca(r.CmLT, 1.364, 0.003); cerca(r.kyy, 1.395, 0.002); cerca(r.kzy, 1.16, 0.003);
+  cerca(r.eta1, 0.452, 0.003); cerca(r.eta2, 0.593, 0.003);
+});

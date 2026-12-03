@@ -151,6 +151,12 @@ export const EJERCICIOS = [
     datos: { h: 200, b1: 74, b2: 66, c: 20.8, r: 3, tnom: 2, t: 1.96, fyb: 350, L: 5, qG: 0.47, qQ: 1.5, ss: 80 },
   },
   {
+    id: "montante-flexocompresion", ref: "SX027", tipo: "montante_flexocompresion", tema: "Conformados en frío",
+    titulo: "Montante exterior de doble C 150 a compresión y viento",
+    enunciado: "Montante de fachada de 2,75 m cada 0,6 m formado por dos C 150 × 40 × 15 × 1,2 (núcleo 1,16 mm) unidas por el dorso, f<sub>yb</sub> = 350 N/mm², articulado en los extremos y sin arriostramiento intermedio. Recibe un forjado de 5 m por un lado (1,0 + 2,5 kN/m²) y 5 kN ELU de arriba, y viento de 0,704 kN/m². Propiedades del conjunto: A = 592 mm², A<sub>eff</sub> = 322 mm², W<sub>eff,y</sub> = 22268 mm³, I<sub>y</sub> = 1,936·10⁶ mm⁴, I<sub>z</sub> = 19,13·10⁴ mm⁴, I<sub>w</sub> = 4,931·10⁸ mm⁶, I<sub>t</sub> = 266 mm⁴. Comprueba sección y pandeo.",
+    datos: { A: 592, Aeff: 322, Weff: 22268, Iy: 1936000, Iz: 191300, Iw: 493100000, It: 266, fyb: 350, H: 2.75, L: 5, s: 0.6, gk: 1.0, qk: 2.5, Q: 5, wk: 0.704 },
+  },
+  {
     id: "union-autorroscante", ref: "SX028", tipo: "union_autorroscante", tema: "Conformados en frío",
     titulo: "Montante atornillado a un cabio con autorroscantes",
     enunciado: "Montante C 100 × 40 × 1,5 (núcleo 1,46 mm, A = 298 mm²) unido al ala inferior de un cabio C (núcleo 1,16 mm) con 4 tornillos autorroscantes de 6,3 mm, dos a cada lado; e₁ = e₂ = p₁ = 20 mm. f<sub>u</sub> = 420 N/mm², F<sub>v,Rk</sub> = 13,5 kN según el fabricante. Esfuerzo de cálculo 12 kN.",
