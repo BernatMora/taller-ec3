@@ -1,0 +1,132 @@
+// Cálculo en situación de incendio (EN 1991-1-2, EN 1993-1-2). Unidades: °C, s, m, W.
+
+export const ISO = (tmin) => 20 + 345 * Math.log10(8 * tmin + 1);
+export const EXTERIOR = (tmin) => 660 * (1 - 0.687 * Math.exp(-0.32 * tmin) - 0.313 * Math.exp(-3.8 * tmin)) + 20;
+export const HIDROCARBUROS = (tmin) => 1080 * (1 - 0.325 * Math.exp(-0.167 * tmin) - 0.675 * Math.exp(-2.5 * tmin)) + 20;
+
+// Calor específico del acero (EN 1993-1-2 §3.4.1.2), J/kgK
+export function caAcero(t) {
+  if (t < 600) return 425 + 7.73e-1 * t - 1.69e-3 * t ** 2 + 2.22e-6 * t ** 3;
+  if (t < 735) return 666 + 13002 / (738 - t);
+  if (t < 900) return 545 + 17820 / (t - 731);
+  return 650;
+}
+
+// Tabla 3.1 EN 1993-1-2: [θ, ky, kp, kE]
+const T31 = [[20, 1, 1, 1], [100, 1, 1, 1], [200, 1, 0.807, 0.9], [300, 1, 0.613, 0.8], [400, 1, 0.42, 0.7], [500, 0.78, 0.36, 0.6],
+  [600, 0.47, 0.18, 0.31], [700, 0.23, 0.075, 0.13], [800, 0.11, 0.05, 0.09], [900, 0.06, 0.0375, 0.0675], [1000, 0.04, 0.025, 0.045],
+  [1100, 0.02, 0.0125, 0.0225], [1200, 0, 0, 0]];
+function interp(t, col) {
+  if (t <= 20) return 1;
+  for (let i = 1; i < T31.length; i++) if (t <= T31[i][0]) { const [a, b] = [T31[i - 1], T31[i]]; return a[col] + (b[col] - a[col]) * (t - a[0]) / (b[0] - a[0]); }
+  return 0;
+}
+export const kyTheta = (t) => interp(t, 1);
+export const kpTheta = (t) => interp(t, 2);
+export const kETheta = (t) => interp(t, 3);
+
+const SIGMA = 5.67e-8;
+export function flujoNeto(tg, tm, { ac = 25, em = 0.7, ef = 1, phi = 1 } = {}) {
+  const c = ac * (tg - tm), r = phi * em * ef * SIGMA * ((tg + 273) ** 4 - (tm + 273) ** 4);
+  return { c, r, net: c + r };
+}
+
+// Acero sin proteger, método paso a paso (EN 1993-1-2 §4.2.5.1). Devuelve θa a tFin (min) y la historia cada minuto.
+export function aceroSinProteger({ AmV, ksh = 1, tFin, dt = 5, curva = ISO, ac = 25, em = 0.7, rho = 7850 }) {
+  let ta = 20; const hist = [[0, 20, 20]];
+  const n = Math.round(tFin * 60 / dt);
+  for (let i = 0; i < n; i++) {
+    const tg = curva(i * dt / 60);
+    ta += ksh * AmV / (caAcero(ta) * rho) * flujoNeto(tg, ta, { ac, em }).net * dt;
+    if ((i + 1) * dt % 60 === 0) hist.push([(i + 1) * dt / 60, curva((i + 1) * dt / 60), ta]);
+  }
+  return { ta, hist };
+}
+
+// Acero protegido (EN 1993-1-2 §4.2.5.2, ec. 4.27)
+export function aceroProtegido({ ApV, dp, lp, cp, rhop, tFin, dt = 5, curva = ISO, rho = 7850 }) {
+  let ta = 20; const hist = [[0, 20, 20]];
+  const n = Math.round(tFin * 60 / dt);
+  let tgPrev = curva(0);
+  for (let i = 0; i < n; i++) {
+    const tg = curva((i + 1) * dt / 60), ca = caAcero(ta);
+    const phi = cp * rhop / (ca * rho) * dp * ApV;
+    let d = lp * ApV / dp / (ca * rho) * (tg - ta) / (1 + phi / 3) * dt - (Math.exp(phi / 10) - 1) * (tg - tgPrev);
+    if (tg > ta && d < 0) d = 0;
+    ta += d; tgPrev = tg;
+    if ((i + 1) * dt % 60 === 0) hist.push([(i + 1) * dt / 60, tg, ta]);
+  }
+  return { ta, hist };
+}
+
+// Temperatura crítica (EN 1993-1-2 §4.2.4, ec. 4.22)
+export const tempCritica = (mu0) => 39.19 * Math.log(1 / (0.9674 * mu0 ** 3.833) - 1) + 482;
+
+// Tiempo hasta alcanzar una temperatura del acero (min)
+export function tiempoHasta(calc, args, theta, tMax = 240) {
+  const r = calc({ ...args, tFin: tMax });
+  for (let i = 1; i < r.hist.length; i++) if (r.hist[i][2] >= theta) {
+    const [t0, , a0] = r.hist[i - 1], [t1, , a1] = r.hist[i];
+    return t0 + (t1 - t0) * (theta - a0) / (a1 - a0);
+  }
+  return Infinity;
+}
+
+// Factor de sección de un perfil en I (m⁻¹). caras: 3 (losa encima) o 4. tipo: "contorno" o "cajon".
+export function factorSeccionI(p, { caras = 4, tipo = "contorno" } = {}) {
+  const per = tipo === "cajon"
+    ? (caras === 4 ? 2 * (p.b + p.h) : p.b + 2 * p.h)
+    : (caras === 4 ? 4 : 3) * p.b + 2 * (p.h - p.tw - 4 * p.r) + 2 * Math.PI * p.r;
+  return per / p.A * 1000;
+}
+
+// Clasificación en situación de incendio (ε × 0,85, EN 1993-1-2 §4.2.2)
+export function claseFuego(p, fy, modo = "flexion") {
+  const eps = 0.85 * Math.sqrt(235 / fy);
+  const cf = (p.b - p.tw - 2 * p.r) / 2, cw = p.h - 2 * p.tf - 2 * p.r;
+  const la = [9, 10, 14].map((k) => k * eps), lw = (modo === "flexion" ? [72, 83, 124] : [33, 38, 42]).map((k) => k * eps);
+  const ca = cf / p.tf <= la[0] ? 1 : cf / p.tf <= la[1] ? 2 : cf / p.tf <= la[2] ? 3 : 4;
+  const cw_ = cw / p.tw <= lw[0] ? 1 : cw / p.tw <= lw[1] ? 2 : cw / p.tw <= lw[2] ? 3 : 4;
+  return { eps, cf, cw, rAla: cf / p.tf, rAlma: cw / p.tw, limAla: la[0], limAlma: lw[0], clase: Math.max(ca, cw_) };
+}
+
+export const etaFi = (G, Q, psi) => (G + psi * Q) / (1.35 * G + 1.5 * Q);
+
+// Temperatura del acero para un elemento en I (sin proteger con ksh, o protegido)
+export function temperaturaI(p, d) {
+  const prot = !!d.protegido;
+  const AmV = factorSeccionI(p, { caras: d.caras, tipo: prot ? d.tipoProt : "contorno" });
+  const AmVb = factorSeccionI(p, { caras: d.caras, tipo: "cajon" });
+  const ksh = prot ? 1 : Math.min(1, 0.9 * AmVb / AmV);
+  const r = prot ? aceroProtegido({ ApV: AmV, dp: d.dp / 1000, lp: d.lp, cp: d.cp, rhop: d.rhop, tFin: d.tiempo, dt: 30 })
+    : aceroSinProteger({ AmV, ksh, tFin: d.tiempo });
+  return { prot, AmV, AmVb, ksh, ta: r.ta, hist: r.hist, tg: ISO(d.tiempo) };
+}
+
+export function vigaFuego(p, d) {
+  const { fy, L, gk, qk, psi } = d;
+  const vd = 1.35 * gk + 1.5 * qk, MEd = vd * L ** 2 / 8, VEd = vd * L / 2;
+  const eta = etaFi(gk, qk, psi), MfiEd = eta * MEd, VfiEd = eta * VEd;
+  const T = temperaturaI(p, d), ky = kyTheta(T.ta);
+  const cl = claseFuego(p, fy, "flexion");
+  const k1 = d.caras === 4 ? 1 : T.prot ? 0.85 : 0.7, k2 = d.continua ? 0.85 : 1;
+  const W = cl.clase <= 2 ? p.Wply : p.Wely;
+  const MfiRd = ky * W * fy / (k1 * k2) / 1e6;
+  const Av = Math.max(p.A - 2 * p.b * p.tf + (p.tw + 2 * p.r) * p.tf, (p.h - 2 * p.tf) * p.tw);
+  const VfiRd = ky * Av * fy / Math.sqrt(3) / 1e3;
+  const Mfi0 = W * fy / (k1 * k2) / 1e6, mu0 = MfiEd / Mfi0, tcr = tempCritica(mu0);
+  return { vd, MEd, VEd, eta, MfiEd, VfiEd, ...T, ky, cl, k1, k2, W, MfiRd, Av, VfiRd, Mfi0, mu0, tcr };
+}
+
+const CURVA_FUEGO = (l, a) => { const ph = 0.5 * (1 + a * l + l ** 2); return 1 / (ph + Math.sqrt(ph ** 2 - l ** 2)); };
+export function pilarFuego(p, d) {
+  const { fy, L, NGk, NQk, psi, kL } = d;
+  const NEd = 1.35 * NGk + 1.5 * NQk, eta = etaFi(NGk, NQk, psi), NfiEd = eta * NEd;
+  const T = temperaturaI(p, d), ky = kyTheta(T.ta), kE = kETheta(T.ta);
+  const cl = claseFuego(p, fy, "compresion");
+  const Lfi = kL * L, Ncr = Math.PI ** 2 * 210000 * p.Iz / (Lfi * 1000) ** 2 / 1e3;
+  const lam = Math.sqrt(p.A * fy / 1e3 / Ncr), lamT = lam * Math.sqrt(ky / kE);
+  const alfa = 0.65 * Math.sqrt(235 / fy), chi = Math.min(1, CURVA_FUEGO(lamT, alfa)), phi = 0.5 * (1 + alfa * lamT + lamT ** 2);
+  const NbfiRd = chi * p.A * ky * fy / 1e3;
+  return { NEd, eta, NfiEd, ...T, ky, kE, cl, Lfi, Ncr, lam, lamT, alfa, phi, chi, NbfiRd };
+}

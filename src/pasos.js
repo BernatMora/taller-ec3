@@ -2001,3 +2001,108 @@ TIPOS.losa_mixta = {
     ];
   },
 };
+
+// ---------- Fuego (EN 1993-1-2) ----------
+import * as fg from "./fuego.js";
+const CAMPOS_FUEGO = [
+  { k: "tiempo", t: "num", n: "Resistencia exigida (curva normalizada ISO 834)", u: "min" },
+  { k: "caras", t: "lista", n: "Caras expuestas", op: ["4", "3"] },
+  { k: "protegido", t: "bool", n: "Con protección contra el fuego" },
+  { k: "tipoProt", t: "lista", n: "Tipo de protección (si la hay)", op: ["contorno", "cajon"] },
+  { k: "dp", t: "num", n: "Protección: espesor dp", u: "mm" },
+  { k: "lp", t: "num", n: "Protección: conductividad λp", u: "W/mK" },
+  { k: "cp", t: "num", n: "Protección: calor específico cp", u: "J/kgK" },
+  { k: "rhop", t: "num", n: "Protección: densidad ρp", u: "kg/m³" },
+];
+const NORMA_FUEGO = "EN 1991-1-2 · EN 1993-1-2 · γ<sub>M,fi</sub> = 1,0 · combinación accidental G + ψ<sub>2</sub>Q";
+const datosFuego = (d) => ({ ...d, caras: Number(d.caras) });
+
+function pasosTemperatura(r, d) {
+  const okp = r.prot;
+  const AmVtxt = okp ? (d.tipoProt === "cajon" ? "A<sub>p</sub>/V (cajón: placas)" : "A<sub>p</sub>/V (contorno: proyectado)") : "A<sub>m</sub>/V (contorno)";
+  const pasos = [
+    num({ titulo: "Factor de sección", simbolo: okp ? "A<sub>p</sub>/V" : "A<sub>m</sub>/V", unidad: "m⁻¹", valor: r.AmV, dec: 0,
+      formula: `${AmVtxt} = perímetro expuesto / área`, sustitucion: `${d.caras} caras → ${fmt(r.AmV, 0)} m⁻¹ ; en cajón (A<sub>m</sub>/V)<sub>b</sub> = ${fmt(r.AmVb, 0)} m⁻¹`, ref: "EN 1993-1-2 §4.2.5",
+      nota: "Cuanto mayor es el factor de sección, más rápido se calienta el perfil (más superficie y menos masa)." }),
+  ];
+  if (!okp) pasos.push(num({ titulo: "Efecto sombra", simbolo: "k<sub>sh</sub>", unidad: "", valor: r.ksh, dec: 3,
+    formula: "k<sub>sh</sub> = 0,9·(A<sub>m</sub>/V)<sub>b</sub>/(A<sub>m</sub>/V) (perfiles en I, fuego normalizado)", sustitucion: `0,9·${fmt(r.AmVb, 0)}/${fmt(r.AmV, 0)} = ${fmt(r.ksh, 3)} → factor efectivo ${fmt(r.ksh * r.AmV, 0)} m⁻¹`, ref: "EN 1993-1-2 §4.2.5.1 (4.26a)" }));
+  pasos.push(num({ titulo: `Temperatura del acero a los ${d.tiempo} min`, simbolo: "θ<sub>a</sub>", unidad: "°C", valor: r.ta, dec: 0, tol: 0.01,
+    formula: okp ? "Δθ<sub>a</sub> = λ<sub>p</sub>(A<sub>p</sub>/V)/(d<sub>p</sub>c<sub>a</sub>ρ<sub>a</sub>)·(θ<sub>g</sub> − θ<sub>a</sub>)/(1 + φ/3)·Δt − (e<sup>φ/10</sup> − 1)Δθ<sub>g</sub> ; φ = c<sub>p</sub>ρ<sub>p</sub>d<sub>p</sub>(A<sub>p</sub>/V)/(c<sub>a</sub>ρ<sub>a</sub>)"
+      : "Δθ<sub>a</sub> = k<sub>sh</sub>(A<sub>m</sub>/V)/(c<sub>a</sub>ρ<sub>a</sub>)·ḣ<sub>net</sub>·Δt ; ḣ<sub>net</sub> = 25(θ<sub>g</sub> − θ<sub>a</sub>) + 0,7σ[(θ<sub>g</sub>+273)⁴ − (θ<sub>a</sub>+273)⁴]",
+    sustitucion: `Paso a paso con Δt = ${okp ? 30 : 5} s y θ<sub>g</sub> = 20 + 345·log(8t + 1) → gas ${fmt(r.tg, 0)} °C, acero ${fmt(r.ta, 0)} °C`,
+    ref: okp ? "EN 1993-1-2 §4.2.5.2" : "EN 1993-1-2 §4.2.5.1", nota: "Este paso es un cálculo iterativo: en el modo Aprender se da como dato para seguir." }));
+  pasos[pasos.length - 1].tipo = "info";
+  return pasos;
+}
+function pasoClaseFuego(c, modo) {
+  return opc({ titulo: "Clase de la sección en situación de incendio", simbolo: "Clase", valor: c.clase, opciones: [1, 2, 3, 4],
+    formula: `ε<sub>fi</sub> = 0,85·√(235/f<sub>y</sub>) ; ala c/t ≤ 9ε<sub>fi</sub> ; alma c/t ≤ ${modo === "flexion" ? 72 : 33}ε<sub>fi</sub> (clase 1)`,
+    sustitucion: `ε<sub>fi</sub> = ${fmt(c.eps, 3)} ; ala ${fmt(c.rAla, 2)} vs ${fmt(c.limAla, 2)} ; alma ${fmt(c.rAlma, 1)} vs ${fmt(c.limAlma, 1)}`, ref: "EN 1993-1-2 §4.2.2" });
+}
+
+TIPOS.viga_fuego = {
+  nombre: "Viga de acero en situación de incendio (EN 1993-1-2)",
+  norma: NORMA_FUEGO,
+  campos: [
+    { k: "perfil", t: "perfil", n: "Perfil" }, { k: "acero", t: "acero", n: "Acero" },
+    { k: "L", t: "num", n: "Luz", u: "m" }, { k: "gk", t: "num", n: "Carga permanente gk", u: "kN/m" }, { k: "qk", t: "num", n: "Carga variable qk", u: "kN/m" },
+    { k: "psi", t: "num", n: "ψ de la variable en incendio (ψ₂ oficinas 0,3)", u: "" },
+    { k: "continua", t: "bool", n: "Viga continua (κ₂ = 0,85 en apoyos)" },
+    ...CAMPOS_FUEGO,
+  ],
+  pasos(d0) {
+    const d = datosFuego(d0), p = perfil(d.perfil), m = ec3.acero(d.acero, p.tf), r = fg.vigaFuego(p, { ...d, fy: m.fy });
+    const ok = (x) => (x ? "CUMPLE" : "NO CUMPLE");
+    return [
+      num({ titulo: "Factor de reducción de cargas en incendio", simbolo: "η<sub>fi</sub>", unidad: "", valor: r.eta, dec: 3,
+        formula: "η<sub>fi</sub> = (G<sub>k</sub> + ψQ<sub>k</sub>)/(1,35G<sub>k</sub> + 1,5Q<sub>k</sub>)", sustitucion: `(${d.gk} + ${d.psi}·${d.qk})/(1,35·${d.gk} + 1,5·${d.qk}) = ${fmt(r.eta, 3)}`, ref: "EN 1993-1-2 §2.4.2" }),
+      num({ titulo: "Momento de cálculo en incendio", simbolo: "M<sub>fi,Ed</sub>", unidad: "kNm", valor: r.MfiEd, dec: 1,
+        formula: "M<sub>fi,Ed</sub> = η<sub>fi</sub>·M<sub>Ed</sub> ; M<sub>Ed</sub> = q<sub>d</sub>L²/8", sustitucion: `${fmt(r.eta, 3)}·${fmt(r.MEd, 1)} = ${fmt(r.MfiEd, 1)} kNm ; V<sub>fi,Ed</sub> = ${fmt(r.VfiEd, 1)} kN` }),
+      ...pasosTemperatura(r, d),
+      num({ titulo: "Reducción del límite elástico", simbolo: "k<sub>y,θ</sub>", unidad: "", valor: r.ky, dec: 3,
+        formula: "Tabla 3.1, interpolando", sustitucion: `θ<sub>a</sub> = ${fmt(r.ta, 0)} °C → k<sub>y,θ</sub> = ${fmt(r.ky, 3)}`, ref: "EN 1993-1-2 Tabla 3.1" }),
+      pasoClaseFuego(r.cl, "flexion"),
+      num({ titulo: "Momento resistente en incendio", simbolo: "M<sub>fi,t,Rd</sub>", unidad: "kNm", valor: r.MfiRd, dec: 1,
+        formula: "M<sub>fi,Rd</sub> = k<sub>y,θ</sub>·W·f<sub>y</sub>/(γ<sub>M,fi</sub>κ₁κ₂)", sustitucion: `κ₁ = ${r.k1} ; κ₂ = ${r.k2} → ${fmt(r.ky, 3)}·${fmt(r.W / 1e3, 1)}·10³·${m.fy}/(${r.k1}·${r.k2}) = ${fmt(r.MfiRd, 1)} ; M<sub>fi,Ed</sub> = ${fmt(r.MfiEd, 1)} → ${ok(r.MfiEd <= r.MfiRd)}`,
+        ref: "EN 1993-1-2 §4.2.3.3", nota: "κ₁ tiene en cuenta que la cara superior, bajo la losa, está más fría: 0,7 sin proteger y 0,85 protegida con 3 caras; 1,0 con 4 caras." }),
+      num({ titulo: "Cortante resistente en incendio", simbolo: "V<sub>fi,t,Rd</sub>", unidad: "kN", valor: r.VfiRd, dec: 1,
+        formula: "V = k<sub>y,θ</sub>·A<sub>v</sub>f<sub>y</sub>/√3", sustitucion: `${fmt(r.ky, 3)}·${fmt(r.Av, 0)}·${m.fy}/√3 = ${fmt(r.VfiRd, 1)} ; V<sub>fi,Ed</sub> = ${fmt(r.VfiEd, 1)} → ${ok(r.VfiEd <= r.VfiRd)}` }),
+      num({ titulo: "Temperatura crítica (comparación)", simbolo: "θ<sub>a,cr</sub>", unidad: "°C", valor: r.tcr, dec: 0,
+        formula: "μ₀ = M<sub>fi,Ed</sub>/M<sub>fi,Rd,0</sub> ; θ<sub>cr</sub> = 39,19·ln[1/(0,9674μ₀<sup>3,833</sup>) − 1] + 482", sustitucion: `μ₀ = ${fmt(r.mu0, 3)} → θ<sub>cr</sub> = ${fmt(r.tcr, 0)} °C frente a θ<sub>a</sub> = ${fmt(r.ta, 0)} °C`,
+        ref: "EN 1993-1-2 §4.2.4", nota: "Es otra forma de ver lo mismo: el perfil aguanta mientras su temperatura no pase de la crítica." }),
+    ];
+  },
+};
+
+TIPOS.pilar_fuego = {
+  nombre: "Pilar de acero a compresión en situación de incendio (EN 1993-1-2)",
+  norma: NORMA_FUEGO,
+  campos: [
+    { k: "perfil", t: "perfil", n: "Perfil" }, { k: "acero", t: "acero", n: "Acero" },
+    { k: "L", t: "num", n: "Altura de la planta", u: "m" },
+    { k: "kL", t: "lista", n: "Lfi/L (0,5 planta intermedia, 0,7 última, 1 sin continuidad)", op: ["0.5", "0.7", "1"] },
+    { k: "NGk", t: "num", n: "Axil permanente NGk", u: "kN" }, { k: "NQk", t: "num", n: "Axil variable NQk", u: "kN" },
+    { k: "psi", t: "num", n: "ψ de la variable en incendio", u: "" },
+    ...CAMPOS_FUEGO,
+  ],
+  pasos(d0) {
+    const d = { ...datosFuego(d0), kL: Number(d0.kL) }, p = perfil(d.perfil), m = ec3.acero(d.acero, p.tf), r = fg.pilarFuego(p, { ...d, fy: m.fy });
+    const ok = (x) => (x ? "CUMPLE" : "NO CUMPLE");
+    return [
+      num({ titulo: "Axil de cálculo en incendio", simbolo: "N<sub>fi,Ed</sub>", unidad: "kN", valor: r.NfiEd, dec: 1,
+        formula: "η<sub>fi</sub> = (G + ψQ)/(1,35G + 1,5Q) ; N<sub>fi,Ed</sub> = η<sub>fi</sub>·N<sub>Ed</sub>", sustitucion: `η<sub>fi</sub> = ${fmt(r.eta, 3)} ; N<sub>Ed</sub> = ${fmt(r.NEd, 1)} → ${fmt(r.NfiEd, 1)} kN`, ref: "EN 1993-1-2 §2.4.2" }),
+      ...pasosTemperatura(r, d),
+      num({ titulo: "Reducción de f<sub>y</sub> y de E", simbolo: "k<sub>y,θ</sub>", unidad: "", valor: r.ky, dec: 3,
+        formula: "Tabla 3.1", sustitucion: `θ<sub>a</sub> = ${fmt(r.ta, 0)} °C → k<sub>y,θ</sub> = ${fmt(r.ky, 3)} ; k<sub>E,θ</sub> = ${fmt(r.kE, 3)}`, ref: "EN 1993-1-2 Tabla 3.1" }),
+      pasoClaseFuego(r.cl, "compresion"),
+      num({ titulo: "Esbeltez reducida en incendio", simbolo: "λ̄<sub>θ</sub>", unidad: "", valor: r.lamT, dec: 3,
+        formula: "L<sub>fi</sub> = k·L ; λ̄ = √(Af<sub>y</sub>/N<sub>cr,z</sub>) ; λ̄<sub>θ</sub> = λ̄·√(k<sub>y,θ</sub>/k<sub>E,θ</sub>)", sustitucion: `L<sub>fi</sub> = ${fmt(r.Lfi, 2)} m → N<sub>cr</sub> = ${fmt(r.Ncr, 0)} kN → λ̄ = ${fmt(r.lam, 3)} → λ̄<sub>θ</sub> = ${fmt(r.lamT, 3)}`,
+        ref: "EN 1993-1-2 §4.2.3.2", nota: "La longitud se reduce en incendio porque los tramos de arriba y abajo, protegidos por los forjados, siguen fríos y rígidos." }),
+      num({ titulo: "Coeficiente de pandeo en incendio", simbolo: "χ<sub>fi</sub>", unidad: "", valor: r.chi, dec: 3,
+        formula: "α = 0,65√(235/f<sub>y</sub>) ; φ = 0,5(1 + αλ̄<sub>θ</sub> + λ̄<sub>θ</sub>²) ; χ = 1/(φ + √(φ² − λ̄<sub>θ</sub>²))", sustitucion: `α = ${fmt(r.alfa, 3)} ; φ = ${fmt(r.phi, 3)} → χ<sub>fi</sub> = ${fmt(r.chi, 3)}` }),
+      num({ titulo: "Resistencia a pandeo en incendio", simbolo: "N<sub>b,fi,Rd</sub>", unidad: "kN", valor: r.NbfiRd, dec: 1,
+        formula: "N<sub>b,fi,Rd</sub> = χ<sub>fi</sub>·A·k<sub>y,θ</sub>·f<sub>y</sub>/γ<sub>M,fi</sub>", sustitucion: `${fmt(r.chi, 3)}·${fmt(p.A, 0)}·${fmt(r.ky, 3)}·${m.fy} = ${fmt(r.NbfiRd, 1)} ; N<sub>fi,Ed</sub> = ${fmt(r.NfiEd, 1)} → ${ok(r.NfiEd <= r.NbfiRd)}`, ref: "EN 1993-1-2 §4.2.3.2" }),
+    ];
+  },
+};

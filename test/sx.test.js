@@ -567,3 +567,16 @@ test("SX009 losa mixta", async () => {
   cerca(r.dG, 1.23, 0.01); cerca(r.dg, 0.67, 0.01); cerca(r.dq, 2.86, 0.01); cerca(r.dc, 4.76, 0.01);
   cerca(r.k, 2, 0.001); cerca(r.VRdc, 35.7, 0.003); // EC2 limita k a 2 (el SX usa 2,4 → 42,8)
 });
+
+test("Fuego: SX046 viga, SX043 y SX044 pilar", async () => {
+  const f = await import("../src/fuego.js");
+  cerca(f.ISO(15), 738.6, 0.001); cerca(f.kyTheta(614), 0.436, 0.005);
+  const v = f.vigaFuego(perfil("IPE 300"), { fy: 275, L: 7.4, gk: 4.8, qk: 7.8, psi: 0.3, caras: 3, tiempo: 15 });
+  cerca(v.eta, 0.393, 0.002); cerca(v.MfiEd, 48.9, 0.003); cerca(v.AmV, 188, 0.003); cerca(v.ksh, 0.667, 0.003);
+  cerca(v.ta, 613.8, 0.001); cerca(v.MfiRd, 107.6, 0.005); cerca(v.VfiRd, 177.8, 0.005);
+  const c = f.pilarFuego(perfil("HEB 180"), { fy: 355, L: 3.5, NGk: 370, NQk: 350, psi: 0.3, kL: 0.7, caras: 4, tiempo: 15 });
+  cerca(c.NfiEd, 475, 0.002); cerca(c.AmVb, 110, 0.005); cerca(c.ta, 565, 0.01); cerca(c.lam, 0.702, 0.002); cerca(c.NbfiRd, 772.5, 0.02);
+  const c2 = f.pilarFuego(perfil("HEB 180"), { fy: 355, L: 3.5, NGk: 370, NQk: 350, psi: 0.3, kL: 0.7, caras: 4, tiempo: 90, protegido: true, tipoProt: "contorno", dp: 20, lp: 0.12, cp: 1100, rhop: 550 });
+  cerca(c2.AmV, 159, 0.003); cerca(c2.ta, 554, 0.002); cerca(c2.ky, 0.613, 0.003); cerca(c2.kE, 0.444, 0.003);
+  cerca(c2.lamT, 0.825, 0.002); cerca(c2.chi, 0.581, 0.002); cerca(c2.NbfiRd, 825, 0.002);
+});

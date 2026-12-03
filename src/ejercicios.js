@@ -204,4 +204,22 @@ export const EJERCICIOS = [
     enunciado: "Forjado de hotel con losa de 120 mm (C25/30) sobre chapa de 45 mm y 0,778 mm de espesor, con luz de 3,6 m entre vigas y un puntal a mitad (1,8 m). Datos de la chapa del catálogo del fabricante. Comprueba la chapa como encofrado (resistencia y flecha) y la losa mixta terminada (flexión, rasante, cortante, fisuración y flecha) con acabados de 1,2 kN/m² y sobrecarga de 5 kN/m². Los momentos negativos y reacciones de la fase de construcción vienen de un cálculo de viga continua.",
     datos: { fyp: 320, t: 0.778, Ap: 955, Ip: 330000, eG: 19, bAla: 30, MpaRk: 5.29, MposRk: 3.41, MnegRk: 2.86, RwRk: 34, tauRk: 0.306, ht: 120, hp: 45, dp: 101, b0: 650, bw: 400, fck: 25, Ecm: 31000, Lp: 1.8, L: 3.6, gp: 0.09, gc: 2.6, q2: 1.5, MgNeg: 1.01, MqNeg: 0.55, Fg: 5.75, Fq: 3.15, g1: 2.6, g2: 1.2, q: 5, psi1: 0.7 },
   },
+  {
+    id: "viga-fuego-ipe", ref: "SX046", tipo: "viga_fuego", tema: "Resistencia al fuego",
+    titulo: "Viga IPE 300 sin proteger, R15",
+    enunciado: "Viga de forjado de oficinas, IPE 300 de S275, biapoyada de 7,4 m, con g<sub>k</sub> = 4,8 y q<sub>k</sub> = 7,8 kN/m. La losa de hormigón la arriostra y la protege por arriba (3 caras expuestas). Comprueba si aguanta 15 minutos de fuego normalizado sin protección.",
+    datos: { perfil: "IPE 300", acero: "S275", L: 7.4, gk: 4.8, qk: 7.8, psi: 0.3, continua: false, tiempo: 15, caras: "3", protegido: false, tipoProt: "contorno", dp: 20, lp: 0.12, cp: 1100, rhop: 550 },
+  },
+  {
+    id: "pilar-fuego-heb", ref: "SX043", tipo: "pilar_fuego", tema: "Resistencia al fuego",
+    titulo: "Pilar HEB 180 sin proteger, R15",
+    enunciado: "Pilar continuo de dos plantas de 3,5 m, HEB 180 de S355, que recibe en cada planta 185 kN permanentes y 175 kN variables (en la base: 370 y 350 kN). Expuesto por las 4 caras. Comprueba R15 sin protección. El forjado aguanta el fuego, así que la longitud de pandeo se reduce a 0,7L.",
+    datos: { perfil: "HEB 180", acero: "S355", L: 3.5, kL: "0.7", NGk: 370, NQk: 350, psi: 0.3, tiempo: 15, caras: "4", protegido: false, tipoProt: "contorno", dp: 20, lp: 0.12, cp: 1100, rhop: 550 },
+  },
+  {
+    id: "pilar-fuego-protegido", ref: "SX044", tipo: "pilar_fuego", tema: "Resistencia al fuego",
+    titulo: "Pilar HEB 180 protegido con vermiculita, R90",
+    enunciado: "El mismo pilar que el ejercicio anterior, pero con 20 mm de mortero de vermiculita proyectado (λ<sub>p</sub> = 0,12 W/mK, c<sub>p</sub> = 1100 J/kgK, ρ<sub>p</sub> = 550 kg/m³). Comprueba si alcanza R90.",
+    datos: { perfil: "HEB 180", acero: "S355", L: 3.5, kL: "0.7", NGk: 370, NQk: 350, psi: 0.3, tiempo: 90, caras: "4", protegido: true, tipoProt: "contorno", dp: 20, lp: 0.12, cp: 1100, rhop: 550 },
+  },
 ];

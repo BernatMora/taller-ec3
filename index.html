@@ -199,6 +199,7 @@ import { listaPerfiles, perfil, perfilU } from "./src/perfiles.js";
 import { EJERCICIOS } from "./src/ejercicios.js";
 import { TIPOS, generarPasos, fmt } from "./src/pasos.js";
 import * as cf from "./src/conformado.js";
+import * as fg from "./src/fuego.js";
 
 const ACEROS = ["S235", "S275", "S355", "S460"];
 const PERFILES = listaPerfiles();
@@ -286,7 +287,7 @@ function veredictoHTML(v, terminado) {
   if (juego && !terminado) return `<div class="veredicto neutro"><b>¿Cumple?</b> Lo descubrirás al terminar los pasos. Si solo quieres el resultado, pulsa <button type="button" class="btn" data-modo="memoria">Calcular (memoria completa)</button></div>`;
   if (!v.checks) return "";
   if (v.malos.length) return `<div class="veredicto bad" role="alert"><b>NO CUMPLE.</b> Fallan ${v.malos.length} de ${v.checks} comprobaciones (en rojo más abajo):<ul>${v.malos.map((i) => `<li><a href="#paso-${i}">${esc(estado.pasos[i].titulo)}</a></li>`).join("")}</ul>Cambia el perfil, el acero o la geometría en los datos y se recalcula al momento.</div>`;
-  return `<div class="veredicto good"><b>CUMPLE.</b> Se verifican las ${v.checks} comprobaciones de la ficha.</div>`;
+  return `<div class="veredicto good"><b>CUMPLE.</b> ${v.checks === 1 ? "Se verifica la comprobación de la ficha." : `Se verifican las ${v.checks} comprobaciones de la ficha.`}</div>`;
 }
 function guiaHTML(tipo) {
   const abierta = leerPref("taller-ec3-guia", "abierta") === "abierta";
@@ -650,7 +651,7 @@ function esquema(tipo, d) {
     s += cota(xR + 70, yC, xR + 70, yb, `h = ${fmt(d.h, 2)} m`);
     s += `<text class="dimtxt" x="${xL + 12}" y="${yA + 20}">α = ${fmt(d.alfa, 1)}°</text>`;
     s += `<text class="dimtxt" x="${xC}" y="20" text-anchor="middle">Cargas de viento por pórtico [kN/m], s = ${fmt(d.s, 2)} m, c<tspan font-size="9" dy="3">pi</tspan><tspan dy="-3"> = ${fmt(d.cpi, 1)}</tspan></text>`;
-  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta"].includes(tipo)) {
+  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta", "viga_fuego", "pilar_fuego"].includes(tipo)) {
     const x0 = 40, x1 = 400, yb = 170;
     const n = 14;
     for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n; s += flecha(x, yb - 55, x, yb - 6); }
@@ -1019,6 +1020,33 @@ function esquema(tipo, d) {
     s += dimV(sx + ancho + 12, yT, yB, `h<tspan font-size="8" dy="3">t</tspan><tspan dy="-3"> = ${d.ht}</tspan>`) + dimV(sx + ancho + 62, yP, yB, `h<tspan font-size="8" dy="3">p</tspan><tspan dy="-3"> = ${d.hp}</tspan>`);
     s += `<path class="dim" d="M${sx - 10} ${yT + d.dp * sc} H${sx + ancho + 10}" stroke-dasharray="3 3"/><text class="dimtxt" x="${sx + 4}" y="${yT + 14}">d<tspan font-size="8" dy="3">p</tspan><tspan dy="-3"> = ${d.dp} hasta el c.d.g. de la chapa</tspan></text>`;
     s += `<text class="dimtxt" x="${sx}" y="${yB + 20}">chapa t = ${d.t} mm · f<tspan font-size="8" dy="3">yp</tspan><tspan dy="-3"> = ${d.fyp} · A</tspan><tspan font-size="8" dy="3">p</tspan><tspan dy="-3"> = ${d.Ap} mm²/m · hormigón f</tspan><tspan font-size="8" dy="3">ck</tspan><tspan dy="-3"> = ${d.fck}</tspan></text>`;
+  } else if (tipo === "viga_fuego" || tipo === "pilar_fuego") {
+    let p, T; try { p = perfil(d.perfil); T = fg.temperaturaI(p, { ...d, caras: Number(d.caras), tiempo: Math.max(d.tiempo, 1) }); } catch { T = null; }
+    if (T) {
+      // Curvas temperatura-tiempo
+      const gx = 60, gy = 30, gw = 300, gh = 230, tMax = Math.max(15, Math.ceil(d.tiempo / 15) * 15 + 15), yMax = 1200;
+      const X = (t) => gx + gw * t / tMax, Y = (th) => gy + gh * (1 - th / yMax);
+      s += `<path class="dim" d="M${gx} ${gy} V${gy + gh} H${gx + gw}"/>`;
+      for (let th = 0; th <= yMax; th += 200) s += `<text class="dimtxt" x="${gx - 6}" y="${Y(th) + 4}" text-anchor="end">${th}</text><path d="M${gx} ${Y(th)} H${gx + gw}" stroke="var(--muted)" opacity=".15"/>`;
+      const paso = tMax > 60 ? 30 : 15;
+      for (let t = 0; t <= tMax; t += paso) s += `<text class="dimtxt" x="${X(t)}" y="${gy + gh + 16}" text-anchor="middle">${t}</text>`;
+      s += `<text class="dimtxt" x="${gx + gw}" y="${gy + gh + 32}" text-anchor="end">t (min)</text><text class="dimtxt" x="${gx - 6}" y="${gy - 10}">θ (°C)</text>`;
+      let pg = ""; for (let i = 0; i <= 120; i++) { const t = tMax * i / 120; pg += `${i ? "L" : "M"}${X(t)} ${Y(fg.ISO(t))} `; }
+      s += `<path d="${pg}" fill="none" stroke="#d9480f" stroke-width="1.6"/><text class="cargatxt" x="${X(tMax * 0.55)}" y="${Y(fg.ISO(tMax * 0.55)) - 8}">gas (ISO 834)</text>`;
+      let ext = T.prot ? fg.aceroProtegido({ ApV: T.AmV, dp: d.dp / 1000, lp: d.lp, cp: d.cp, rhop: d.rhop, tFin: tMax, dt: 30 }) : fg.aceroSinProteger({ AmV: T.AmV, ksh: T.ksh, tFin: tMax });
+      s += `<path d="${ext.hist.map(([t, , a], i) => `${i ? "L" : "M"}${X(t)} ${Y(a)}`).join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
+      s += `<path class="dim" d="M${X(d.tiempo)} ${gy + gh} V${Y(T.ta)} H${gx}" stroke-dasharray="3 3"/><circle cx="${X(d.tiempo)}" cy="${Y(T.ta)}" r="4" fill="var(--accent)"/>`;
+      s += `<text class="dimtxt" x="${X(d.tiempo) - 8}" y="${Y(T.ta) - 10}" text-anchor="end">acero ${Math.round(T.ta)} °C a R${d.tiempo}</text>`;
+      // Sección con o sin protección
+      const cx = 470, cy = 110, sc = 110 / Math.max(p.h, p.b), b = p.b * sc, h = p.h * sc, tf = Math.max(p.tf * sc, 2), tw = Math.max(p.tw * sc, 1.5), e = T.prot ? Math.max(d.dp * sc, 3) : 0;
+      if (T.prot && d.tipoProt === "cajon") s += `<rect x="${cx - b / 2 - e}" y="${cy - h / 2 - e}" width="${b + 2 * e}" height="${h + 2 * e}" fill="#e8a33d" opacity=".35"/>`;
+      else if (T.prot) s += `<path d="M${cx - b / 2} ${cy - h / 2} h${b} v${tf} h${-(b - tw) / 2} v${h - 2 * tf} h${(b - tw) / 2} v${tf} h${-b} v${-tf} h${(b - tw) / 2} v${-(h - 2 * tf)} h${-(b - tw) / 2} Z" fill="none" stroke="#e8a33d" stroke-opacity=".55" stroke-width="${2 * e}" stroke-linejoin="round"/>`;
+      s += seccionI(d.perfil, cx, cy, sc).replace(/<text[^>]*>[^<]*<\/text>/g, "").replace(/<path class="dim"[^>]*\/>/g, "");
+      if (Number(d.caras) === 3) s += `<rect x="${cx - 80}" y="${cy - h / 2 - e - 18}" width="160" height="18" fill="var(--muted)" opacity=".3"/><text class="dimtxt" x="${cx}" y="${cy - h / 2 - e - 24}" text-anchor="middle">losa</text>`;
+      s += `<text class="dimtxt" x="${cx}" y="${cy + h / 2 + e + 22}" text-anchor="middle">${esc(p.nombre)} · ${esc(d.acero)}</text>`;
+      s += `<text class="dimtxt" x="${cx}" y="${cy + h / 2 + e + 38}" text-anchor="middle">${T.prot ? `${d.tipoProt === "cajon" ? "placas" : "proyectada"} ${d.dp} mm` : "sin protección"} · ${d.caras} caras</text>`;
+      s += `<text class="dimtxt" x="${cx}" y="${cy + h / 2 + e + 54}" text-anchor="middle">${T.prot ? "A" : "k<tspan font-size=\"8\" dy=\"3\">sh</tspan><tspan dy=\"-3\">·A</tspan>"}<tspan font-size="8" dy="3">${T.prot ? "p" : "m"}</tspan><tspan dy="-3">/V = ${Math.round(T.prot ? T.AmV : T.ksh * T.AmV)} m⁻¹</tspan></text>`;
+    }
   } else if (tipo === "pilar_esquina_sea") {
     const x = 170, top = 50, bot = 280, qy = 1.5 * d.wy * d.by, qz = 1.5 * d.wz * d.bz;
     s += `<line class="barra" x1="${x}" y1="${top}" x2="${x}" y2="${bot}"/>` + apoyoArt(x, top, false);
