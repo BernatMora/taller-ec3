@@ -545,3 +545,14 @@ test("SX014 viga mixta secundaria", async () => {
   cerca(r.VplRd, 453.8, 0.001); cerca(r.vEd, 2.05, 0.01); cerca(r.vMax, 4.5, 0.001); cerca(r.Asf, 73.05, 0.01);
   cerca(r.I0.I / 1e4, 24540, 0.015); cerca(r.IL.I / 1e4, 18900, 0.015); cerca(r.w, 16, 0.01);
 });
+
+test("SX015 viga mixta principal", async () => {
+  const mx = await import("../src/mixta.js");
+  const r = mx.vigaMixtaPrincipal(perfil("IPE 400"), { fy: 355, L: 9, a: 3, Ls: 6, glosa: 2.62, gsec: 0.354, gk: 0.75, qk: 2.5, qc: 0.75, h: 140, hp: 58, b1: 62, b2: 101, nCon: 31, sf: 200 });
+  cerca(r.MEdc, 269.2, 0.002); cerca(r.Mpl, 463.98, 0.001); cerca(r.MEd, 465.6, 0.002); cerca(r.VEd, 156.2, 0.002);
+  cerca(r.beff, 2.25, 0.001); cerca(r.kl, 0.614, 0.01); cerca(r.PRd, 45.27, 0.01); cerca(r.Ncf, 2614, 0.001); cerca(r.eta, 0.537, 0.01);
+  cerca(r.etaMin, 0.52, 0.001); cerca(r.hn, 388, 0.003); cerca(r.MRd, 738, 0.015); cerca(r.VplRd, 874.97, 0.001);
+  cerca(r.vEd, 1.9, 0.01); cerca(r.Asf, 71.6, 0.01); cerca(r.I0 / 1e4, 82458, 0.005); cerca(r.IL / 1e4, 62919, 0.005);
+  cerca(r.wG, 27.3, 0.01); cerca(r.wT, 2.6, 0.03); cerca(r.wQ, 6.7, 0.01); cerca(r.w, 36.6, 0.01);
+  cerca(r.lLT, 300 / 3.95 / 85, 0.005); // SN002 actual (el SX015 usa 89)
+});

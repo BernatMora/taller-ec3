@@ -192,4 +192,10 @@ export const EJERCICIOS = [
     enunciado: "Viga de forjado de 7,5 m cada 3 m, IPE 270 de S355, apuntalada durante el hormigonado. Losa de 120 mm de C25/30 sobre chapa grecada de 58 mm transversal a la viga (nervios de 62/101 mm cada 207 mm). Tabiquería 0,75 kN/m² y sobrecarga 2,5 kN/m². Un conector Ø19 × 100 mm (f<sub>u</sub> = 450) por nervio. Comprueba la conexión, la flexión, el cortante, el rasante en la losa y la flecha.",
     datos: { perfil: "IPE 270", acero: "S355", hormigon: "C25/30", L: 7.5, s: 3, h: 120, hp: 58, b1: 62, b2: 101, e: 207, gk: 0.75, qk: 2.5, dc: 19, hsc: 100, fusc: 450, ktmax: "0.75", sf: 250 },
   },
+  {
+    id: "viga-mixta-principal", ref: "SX015", tipo: "viga_mixta_principal", tema: "Estructuras mixtas",
+    titulo: "Viga mixta principal IPE 400 sin apuntalar",
+    enunciado: "Viga principal de 9 m, IPE 400 de S355, que recibe dos vigas secundarias IPE 270 (0,354 kN/m) a los tercios; las secundarias tienen 6 m de luz. Losa de 140 mm de C25/30 sobre chapa de 58 mm con los nervios paralelos a la viga (2,62 kN/m², como en el ejemplo). Tabiquería 0,75, uso 2,5 y construcción 0,75 kN/m². Sin apuntalar: comprueba el perfil solo durante el hormigonado (pandeo lateral entre secundarias) y la viga mixta en la fase final con 31 conectores Ø19 entre cada apoyo y la carga.",
+    datos: { perfil: "IPE 400", acero: "S355", hormigon: "C25/30", L: 9, a: 3, Ls: 6, glosa: 2.62, gsec: 0.354, gk: 0.75, qk: 2.5, qc: 0.75, h: 140, hp: 58, b1: 62, b2: 101, nCon: 31, dc: 19, hsc: 100, fusc: 450, sf: 200 },
+  },
 ];

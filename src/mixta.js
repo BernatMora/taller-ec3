@@ -70,3 +70,62 @@ export function vigaMixta(p, d) {
   return { espesorMedio, losa, pp, G, Q, qd, MEd, VEd, be, beff, beta, beff0, c, n, hc, Ncf, Npla, Nc, eta, etaMin, Fca, hn, MRd,
     Av, VplRd, hwtw, limAlma: 72 * epsA, dx, dF, vEd, nu, vMax, fyd, Asf, n0, nL, I0, IL, w, relacion: L * 1000 / w };
 }
+
+// Viga mixta principal con dos cargas puntuales (vigas secundarias a L/3), sin apuntalar,
+// chapa con nervios paralelos a la viga — basado en SX015
+export function vigaMixtaPrincipal(p, d) {
+  const { fy, L, a, Ls, glosa, gsec, gk, qk, qc, h, hp, b1, b2, nCon, dc = 19, hsc = 100, fusc = 450, fck = 25, Ecm = 31000, sf = 200, fsk = 500 } = d;
+  const Ea = 210000, fcd = fck / 1.5, hc = h - hp, b0 = (b1 + b2) / 2, eps = Math.sqrt(235 / fy);
+  const pp = p.masa * 9.81 / 1000, qd = 1.35 * pp;
+  // Fase de construcción (solo perfil de acero)
+  const FGc = (gsec + glosa * a) * Ls, FQc = qc * a * Ls, Fdc = 1.35 * FGc + 1.5 * FQc;
+  const MEdc = Fdc * a + qd * L ** 2 / 8, VEdc = Fdc + qd * L / 2;
+  const Mpl = p.Wply * fy / 1e6;
+  const divisor = { 235: 104, 275: 96, 355: 85, 420: 78, 460: 75 }[fy] ?? 93.9 * eps / 0.9;
+  const iz = Math.sqrt(p.Iz / p.A);
+  const lLT = a * 1000 / iz / divisor;
+  const aLT = p.h / p.b > 2 ? 0.49 : 0.34, b = 0.75, l0 = 0.4;
+  const phi = 0.5 * (1 + aLT * (lLT - l0) + b * lLT ** 2);
+  const chiLT = Math.min(1, 1 / lLT ** 2, 1 / (phi + Math.sqrt(phi ** 2 - b * lLT ** 2)));
+  const MbRd = chiLT * Mpl;
+  // Fase final
+  const FG = (gsec + (glosa + gk) * a) * Ls, FQ = qk * a * Ls, Fd = 1.35 * FG + 1.5 * FQ;
+  const MEd = Fd * a + qd * L ** 2 / 8, VEd = Fd + qd * L / 2;
+  const beff = Math.min(2 * L / 8, Ls);
+  const alfa = hsc / dc > 4 ? 1 : 0.2 * (hsc / dc + 1);
+  const Pacero = 0.8 * fusc * Math.PI * dc ** 2 / 4 / 1.25 / 1e3;
+  const Phorm = 0.29 * alfa * dc ** 2 * Math.sqrt(fck * Ecm) / 1.25 / 1e3;
+  const kl = Math.min(1, 0.6 * b0 / hp * (hsc / hp - 1));
+  const PRd = kl * Math.min(Pacero, Phorm);
+  const Ncf = 0.85 * beff * 1000 * hc * fcd / 1e3, Npla = p.A * fy / 1e3;
+  const Nc = Math.min(nCon * PRd, Ncf, Npla), eta = Nc / Math.min(Ncf, Npla);
+  const etaMin = Math.max(0.4, 1 - 355 / fy * (0.75 - 0.03 * L));
+  let MRd, hn, Fca = 0;
+  if (Nc >= Npla - 1e-9) {
+    const x = Npla * 1e3 / (0.85 * fcd * beff * 1000);
+    MRd = Npla * (p.h / 2 + h - x / 2) / 1e3; hn = p.h + h - x;
+  } else {
+    Fca = (Npla - Nc) / 2;
+    const Ff = p.b * p.tf * fy / 1e3;
+    let zcA, xa;
+    if (Fca <= Ff) { xa = Fca * 1e3 / (p.b * fy); zcA = p.h - xa / 2; }
+    else { const xw = (Fca - Ff) * 1e3 / (p.tw * fy); xa = p.tf + xw; zcA = p.h - (Ff * p.tf / 2 + (Fca - Ff) * (p.tf + xw / 2)) / Fca; }
+    hn = p.h - xa;
+    const zt = (Npla * p.h / 2 - Fca * zcA) / (Npla - Fca);
+    MRd = (Nc * (p.h + h - hc / 2 - zt) + Fca * (zcA - zt)) / 1e3;
+  }
+  const Av = Math.max(p.A - 2 * p.b * p.tf + (p.tw + 2 * p.r) * p.tf, (p.h - 2 * p.tf) * p.tw);
+  const VplRd = Av * fy / Math.sqrt(3) / 1e3;
+  const hwtw = (p.h - 2 * p.tf) / p.tw, limAlma = 72 * eps / 1.2;
+  const dx = L * 1000 / 2, dF = Nc / 2, vEd = dF * 1e3 / (hc * dx);
+  const vMax = 0.6 * (1 - fck / 250) * fcd * 0.5, fyd = fsk / 1.15, Asf = vEd * hc * sf / fyd;
+  // Flechas: peso en fase de construcción sobre el acero; tabiquería (n = 3n0) y uso (n0) sobre la mixta
+  const Lm = L * 1000, am = a * 1000, kP = am * (3 * Lm ** 2 - 4 * am ** 2) / (24 * Ea);
+  const n0 = Ea / Ecm, nL = 3 * n0;
+  const I0 = inerciaMixta(p, { beff: beff * 1000, h, hp, n: n0 }).I, IL = inerciaMixta(p, { beff: beff * 1000, h, hp, n: nL }).I;
+  const FGcs = (gsec + glosa * a) * Ls, Ftab = gk * a * Ls;
+  const wG = 5 * pp * Lm ** 4 / (384 * Ea * p.Iy) + kP * FGcs * 1e3 / p.Iy;
+  const wT = kP * Ftab * 1e3 / IL, wQ = kP * FQ * 1e3 / I0, w = wG + wT + wQ;
+  return { pp, qd, FGc, FQc, Fdc, MEdc, VEdc, Mpl, divisor, iz, lLT, aLT, phi, chiLT, MbRd, FG, FQ, Fd, MEd, VEd, beff, alfa, Pacero, Phorm, kl, PRd, b0,
+    hc, Ncf, Npla, Nc, eta, etaMin, Fca, hn, MRd, Av, VplRd, hwtw, limAlma, dx, dF, vEd, vMax, fyd, Asf, n0, nL, I0, IL, wG, wT, wQ, w, relacion: Lm / w };
+}

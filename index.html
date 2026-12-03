@@ -650,7 +650,7 @@ function esquema(tipo, d) {
     s += cota(xR + 70, yC, xR + 70, yb, `h = ${fmt(d.h, 2)} m`);
     s += `<text class="dimtxt" x="${xL + 12}" y="${yA + 20}">α = ${fmt(d.alfa, 1)}°</text>`;
     s += `<text class="dimtxt" x="${xC}" y="20" text-anchor="middle">Cargas de viento por pórtico [kN/m], s = ${fmt(d.s, 2)} m, c<tspan font-size="9" dy="3">pi</tspan><tspan dy="-3"> = ${fmt(d.cpi, 1)}</tspan></text>`;
-  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta"].includes(tipo)) {
+  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal"].includes(tipo)) {
     const x0 = 40, x1 = 400, yb = 170;
     const n = 14;
     for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n; s += flecha(x, yb - 55, x, yb - 6); }
@@ -967,6 +967,36 @@ function esquema(tipo, d) {
       s += `<rect x="${(ax + bx) / 2 - pw / 2}" y="${py}" width="${pw}" height="10" fill="var(--muted)" opacity=".15"/><rect x="${(ax + bx) / 2 - bw / 2}" y="${py}" width="${bw}" height="10" fill="var(--accent)" opacity=".35"/>`;
       s += seccionI(d.perfil, (ax + bx) / 2, py + 10 + p.h * 0.12, 0.24).replace(/<text[^>]*>[^<]*<\/text>/g, "").replace(/<path class="dim"[^>]*\/>/g, "");
       s += cota((ax + bx) / 2 - bw / 2, py - 14, (ax + bx) / 2 + bw / 2, py - 14, `b<tspan font-size="8" dy="3">eff</tspan><tspan dy="-3"> = ${fmt(beff, 3)} m (s = ${fmt(d.s, 2)} m)</tspan>`);
+    }
+  } else if (tipo === "viga_mixta_principal") {
+    // Alzado: viga principal con dos vigas secundarias
+    const x0 = 40, x1 = 330, yb = 120, xa = x0 + (x1 - x0) * Math.min(d.a / d.L, 0.5) , xb = x1 - (xa - x0);
+    s += `<line class="barra" x1="${x0}" y1="${yb}" x2="${x1}" y2="${yb}"/>` + apoyoArt(x0, yb) + apoyoArt(x1, yb);
+    for (const x of [xa, xb]) {
+      s += flecha(x, yb - 62, x, yb - 8) + `<rect x="${x - 6}" y="${yb - 22}" width="12" height="14" fill="none" stroke="var(--muted)"/>`;
+      s += `<text class="cargatxt" x="${x}" y="${yb - 68}" text-anchor="middle">F</text>`;
+    }
+    s += `<text class="dimtxt" x="${(xa + xb) / 2}" y="${yb - 84}" text-anchor="middle">vigas secundarias (L<tspan font-size="8" dy="3">s</tspan><tspan dy="-3"> = ${fmt(d.Ls, 1)} m)</tspan></text>`;
+    s += cota(x0, yb + 36, xa, yb + 36, `a = ${fmt(d.a, 2)} m`) + cota(x0, yb + 70, x1, yb + 70, `L = ${fmt(d.L, 2)} m`);
+    s += `<text class="dimtxt" x="${x0}" y="${yb + 100}">Sin apuntalar: en construcción</text>`;
+    s += `<text class="dimtxt" x="${x0}" y="${yb + 116}">el perfil trabaja solo, arriostrado</text>`;
+    s += `<text class="dimtxt" x="${x0}" y="${yb + 132}">por las secundarias (L<tspan font-size="8" dy="3">c</tspan><tspan dy="-3"> = a).</tspan></text>`;
+    s += `<text class="dimtxt" x="${x0}" y="${yb + 156}">${d.nCon} conectores Ø${d.dc} × ${d.hsc}</text><text class="dimtxt" x="${x0}" y="${yb + 172}">entre cada apoyo y la carga</text>`;
+    // Sección: nervios paralelos a la viga
+    let p; try { p = perfil(d.perfil); } catch { p = null; }
+    if (p) {
+      const sc = Math.min(0.32, 200 / (d.h + p.h)), cx = 450, yT = 50, ySh = yT + (d.h - d.hp) * sc, yF = yT + d.h * sc, w2 = 85, pitch = Math.max(d.b2 + 60, 150) * sc;
+      let hz = `M${cx - w2} ${yT} H${cx + w2} V${ySh} `;
+      const cs = []; for (let k = -2; k <= 2; k++) cs.push(cx + k * pitch);
+      for (const c of cs.slice().reverse()) { const a2 = d.b2 / 2 * sc, b1 = d.b1 / 2 * sc; if (c + a2 > cx + w2 || c - a2 < cx - w2) continue; hz += `L${c + a2} ${ySh} L${c + b1} ${yF} L${c - b1} ${yF} L${c - a2} ${ySh} `; }
+      s += `<path d="${hz}H${cx - w2} Z" fill="var(--muted)" opacity=".22"/><path d="M${cx - w2} ${ySh} H${cx + w2}" stroke="var(--muted)" stroke-dasharray="4 3"/>`;
+      s += `<path d="M${cx} ${yF} V${yF - d.hsc * sc}" stroke="var(--accent)" stroke-width="${Math.max(d.dc * sc, 2)}"/><path d="M${cx - 5} ${yF - d.hsc * sc} H${cx + 5}" stroke="var(--accent)" stroke-width="3"/>`;
+      s += seccionI(d.perfil, cx, yF + p.h * sc / 2, sc).replace(/<text[^>]*>[^<]*<\/text>/g, "").replace(/<path class="dim"[^>]*\/>/g, "");
+      const dimV = (x, y1, y2, t) => `<path class="dim" d="M${x} ${y1} V${y2} M${x - 4} ${y1} h8 M${x - 4} ${y2} h8"/><text class="dimtxt" x="${x + 6}" y="${(y1 + y2) / 2 + 4}">${t}</text>`;
+      s += dimV(cx - w2 - 52, yT, yF, `h = ${d.h}`);
+      s += `<text class="dimtxt" x="${cx}" y="${yF + p.h * sc + 18}" text-anchor="middle">${esc(p.nombre)} · ${esc(d.hormigon)}</text>`;
+      s += `<text class="dimtxt" x="${cx}" y="${yF + p.h * sc + 34}" text-anchor="middle">nervios paralelos, h<tspan font-size="8" dy="3">p</tspan><tspan dy="-3"> = ${d.hp}</tspan></text>`;
+      s += `<text class="dimtxt" x="${cx}" y="${yT - 12}" text-anchor="middle">sección transversal</text>`;
     }
   } else if (tipo === "pilar_esquina_sea") {
     const x = 170, top = 50, bot = 280, qy = 1.5 * d.wy * d.by, qz = 1.5 * d.wz * d.bz;
