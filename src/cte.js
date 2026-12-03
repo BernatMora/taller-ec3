@@ -216,3 +216,38 @@ export function nieveTerreno(zona, altitud) {
 export const muNieve = (alfaGrados, impedimento = false) =>
   impedimento ? 1 : Math.max(0, Math.min(1, (60 - alfaGrados) / 30));
 export const psiNieve = (altitud) => (altitud > 1000 ? { psi0: 0.7, psi1: 0.5, psi2: 0.2 } : { psi0: 0.5, psi1: 0.2, psi2: 0 });
+
+// ---------- Pilar de esquina (DB SE-A §6.3.4.2), viento en las dos direcciones ----------
+// Empotrado en la base y articulado en cabeza; carga de viento uniforme en los dos planos.
+export function fySEA(grado, t) { // DB SE-A Tabla 4.1
+  const f = { S235: [235, 225, 215], S275: [275, 265, 255], S355: [355, 345, 335] }[grado];
+  return t <= 16 ? f[0] : t <= 40 ? f[1] : f[2];
+}
+const chiSEA = (l, a) => { const f = 0.5 * (1 + a * (l - 0.2) + l * l); return { phi: f, chi: Math.min(1, 1 / (f + Math.sqrt(f * f - l * l))) }; };
+export function pilarEsquinaSEA(p, { grado, H, Llt, qy, qz, NEd, C1 = 1.88, beta = 0.7, It, G = 81000, E = 210000 }) {
+  const fy = fySEA(grado, p.tf), fyd = fy / 1.05, L = H * 1000;
+  const My = qy * H ** 2 / 8, Mz = qz * H ** 2 / 8, MyS = 9 * qy * H ** 2 / 128, MzS = 9 * qz * H ** 2 / 128;
+  const Vy = 5 / 8 * qy * H, Vz = 5 / 8 * qz * H;
+  const Lk = beta * L, A = p.A, Npl = A * fyd / 1e3;
+  const hb = p.h / p.b, ay = hb > 1.2 ? 0.21 : 0.34, az = hb > 1.2 ? 0.34 : 0.49, alt = hb > 2 ? 0.34 : 0.21;
+  const Ncry = Math.PI ** 2 * E * p.Iy / Lk ** 2 / 1e3, Ncrz = Math.PI ** 2 * E * p.Iz / Lk ** 2 / 1e3;
+  const ly = Math.sqrt(A * fy / 1e3 / Ncry), lz = Math.sqrt(A * fy / 1e3 / Ncrz);
+  const by = chiSEA(ly, ay), bz = chiSEA(lz, az);
+  // Momento crítico: componentes por torsión uniforme y por torsión no uniforme
+  const it = It ?? p.It, Lb = Llt * 1000;
+  const hwc = (p.h - 2 * p.tf) / 3, ifz = Math.sqrt((p.tf * p.b ** 3 / 12 + hwc * p.tw ** 3 / 12) / (p.b * p.tf + hwc * p.tw));
+  const MLTv = C1 * Math.PI / Lb * Math.sqrt(G * it * E * p.Iz) / 1e6;
+  const MLTw = p.Wely * Math.PI ** 2 * E / Lb ** 2 * C1 * ifz ** 2 / 1e6;
+  const Mcr = Math.hypot(MLTv, MLTw);
+  const lLT = Math.sqrt(p.Wply * fy / 1e6 / Mcr), bLT = chiSEA(lLT, alt);
+  const ny = NEd / (by.chi * Npl), nz = NEd / (bz.chi * Npl);
+  const ky = 1 + Math.min(ly - 0.2, 0.8) * ny, kz = 1 + Math.min(2 * lz - 0.6, 1.4) * nz;
+  const cm = (Ms, Mh) => (Mh === 0 ? 0 : Math.max(0.4, 0.1 - 0.8 * Ms / Mh)); // Mh negativo (empotramiento)
+  const cmy = cm(MyS, -My), cmz = cm(MzS, -Mz), cmLT = cmy;
+  const kyLT = lz <= 1 ? Math.min(1 - 0.1 * lz / (cmLT - 0.25) * nz, 0.6 + lz) : 1 - 0.1 / (cmLT - 0.25) * nz;
+  const MyRd = p.Wply * fyd / 1e6, MzRd = p.Wplz * fyd / 1e6;
+  const t1 = [ny, ky * cmy * My / (bLT.chi * MyRd), 0.6 * kz * cmz * Mz / MzRd];
+  const t2 = [nz, kyLT * My / (bLT.chi * MyRd), kz * cmz * Mz / MzRd];
+  const sum = (a) => a[0] + a[1] + a[2];
+  return { fy, fyd, My, Mz, MyS, MzS, Vy, Vz, Lk, Npl, ay, az, alt, Ncry, Ncrz, ly, lz, by, bz, ifz, MLTv, MLTw, Mcr, lLT, bLT, ky, kz, cmy, cmz, kyLT, MyRd, MzRd, t1, t2, eta1: sum(t1), eta2: sum(t2) };
+}

@@ -109,6 +109,18 @@ export const EJERCICIOS = [
     datos: { zona: "A", grado: "II", d: 18, b: 60, hp: 5, pendiente: 20 },
   },
   {
+    id: "pilar-esquina-cte", ref: "UCLM Pilares de esquina 2009", tipo: "pilar_esquina_sea", tema: "Acciones CTE (naves agroindustriales)",
+    titulo: "Pilar de esquina de una nave con viento en las dos caras",
+    enunciado: "Pilar de esquina HEB 160 de S275, de 5 m, empotrado en la base y articulado en cabeza. Recibe 80 kN de axil de cálculo. La presión neta de viento en la esquina (zona A, grado II, presión interior) es de 1,91 kN/m² en las dos caras (tabla de VientoPilares), con anchos tributarios de 2,5 m en la fachada lateral y 2,5 m en el hastial. Comprueba el pilar a flexocompresión esviada según el DB SE-A con C₁ = 1,88.",
+    datos: { perfil: "HEB 160", acero: "S275", H: 5, Llt: 5, wy: 1.91, by: 2.5, wz: 1.91, bz: 2.5, NEd: 80, C1: 1.88 },
+  },
+  {
+    id: "pilar-hastial-cte", ref: "UCLM Pilares hastiales 2008", tipo: "pilar_esquina_sea", tema: "Acciones CTE (naves agroindustriales)",
+    titulo: "Pilar central del hastial (Albacete, 20 m de luz)",
+    enunciado: "Nave de Albacete de 20 m de luz, pilares de 4,5 m y cubierta al 20 %: el pilar central del hastial mide 6,5 m. Los pilares del hastial están cada 5 m, empotrados en la base y articulados en cabeza. Presión neta de viento longitudinal 1,426 kN/m² (VientoPilares, grado II, presión interior). Axil característico 5 t (49 kN), que mayorado da 66 kN. Comprueba un IPE 270 de S275.",
+    datos: { perfil: "IPE 270", acero: "S275", H: 6.5, Llt: 6.5, wy: 1.426, by: 5, wz: 0, bz: 0, NEd: 66, C1: 1.88 },
+  },
+  {
     id: "nieve-cte-albacete", ref: "UCLM Correas 2008", tipo: "nieve_cte", tema: "Acciones CTE (naves agroindustriales)",
     titulo: "Nieve en la nave de Albacete",
     enunciado: "Nave de 18 m de luz a dos aguas con pendiente del 20 % en Albacete. Las correas están separadas 1,53 m medidos sobre el faldón y no hay petos ni nada que impida el deslizamiento de la nieve. Obtén la sobrecarga de nieve, la carga sobre una correa y su descomposición.",

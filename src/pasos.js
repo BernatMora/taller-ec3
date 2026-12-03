@@ -1719,3 +1719,58 @@ TIPOS.nieve_cte = {
     ];
   },
 };
+
+TIPOS.pilar_esquina_sea = {
+  nombre: "Pilar de esquina o de hastial con viento: flexocompresión esviada (DB SE-A)",
+  norma: "CTE DB SE-A §6.3.4.2 · f<sub>yd</sub> = f<sub>y</sub>/1,05",
+  campos: [
+    { k: "perfil", t: "perfil", n: "Perfil del pilar" },
+    { k: "acero", t: "acero", n: "Acero" },
+    { k: "H", t: "num", n: "Altura del pilar (empotrado en base, articulado en cabeza)", u: "m" },
+    { k: "Llt", t: "num", n: "Longitud entre apoyos laterales del ala (pandeo lateral)", u: "m" },
+    { k: "wy", t: "num", n: "Presión neta de viento que flecta según y (valor absoluto)", u: "kN/m²" },
+    { k: "by", t: "num", n: "Ancho tributario para wy", u: "m" },
+    { k: "wz", t: "num", n: "Presión neta de viento que flecta según z (0 si no hay)", u: "kN/m²" },
+    { k: "bz", t: "num", n: "Ancho tributario para wz", u: "m" },
+    { k: "NEd", t: "num", n: "Axil de cálculo NEd", u: "kN" },
+    { k: "C1", t: "num", n: "Coeficiente de momento C1", u: "" },
+  ],
+  pasos(d) {
+    const p = perfil(d.perfil);
+    const qy = 1.5 * d.wy * d.by, qz = 1.5 * d.wz * d.bz;
+    const r = cte.pilarEsquinaSEA(p, { grado: d.acero, H: d.H, Llt: d.Llt, qy, qz, NEd: d.NEd, C1: d.C1 });
+    const ok = (x) => (x <= 1 ? "CUMPLE" : "NO CUMPLE");
+    const pasos = [
+      num({ titulo: "Carga de viento de cálculo en el plano del alma", simbolo: "q<sub>y,d</sub>", unidad: "kN/m", valor: qy, dec: 2,
+        formula: "q = γ<sub>Q</sub>·w·b = 1,5·w·b", sustitucion: `1,5·${d.wy}·${d.by} = ${fmt(qy, 2)} kN/m${qz ? ` ; q<sub>z,d</sub> = 1,5·${d.wz}·${d.bz} = ${fmt(qz, 2)} kN/m` : ""}`, ref: "DB SE Tabla 4.1",
+        nota: "Las presiones netas (exterior menos interior) por zona y altura están tabuladas en VientoPilares (UCLM). En la esquina se suman las dos caras, que es lo que hace la hoja CTE_Pilares_de_esquina2009: es del lado de la seguridad." }),
+      num({ titulo: "Momento en el empotramiento", simbolo: "M<sub>y,Ed</sub>", unidad: "kNm", valor: r.My, dec: 2,
+        formula: "Empotrado-articulado con carga uniforme: M<sub>base</sub> = qH²/8 ; M<sup>+</sup> = 9qH²/128 ; V = 5qH/8", sustitucion: `${fmt(qy, 2)}·${d.H}²/8 = ${fmt(r.My, 2)} kNm ; M<sup>+</sup> = ${fmt(r.MyS, 2)} ; V = ${fmt(r.Vy, 2)} kN${qz ? ` ; M<sub>z,Ed</sub> = ${fmt(r.Mz, 2)} kNm` : ""}` }),
+      num({ titulo: "Resistencia de cálculo del acero", simbolo: "f<sub>yd</sub>", unidad: "N/mm²", valor: r.fyd, dec: 1,
+        formula: "f<sub>yd</sub> = f<sub>y</sub>/γ<sub>M</sub> ; f<sub>y</sub> según espesor (Tabla 4.1)", sustitucion: `t<sub>f</sub> = ${p.tf} mm → f<sub>y</sub> = ${r.fy} → ${r.fy}/1,05 = ${fmt(r.fyd, 1)} N/mm²`, ref: "DB SE-A Tabla 4.1 y §2.3.3" }),
+      num({ titulo: "Pandeo en el plano del alma", simbolo: "χ<sub>y</sub>", unidad: "", valor: r.by.chi, dec: 3,
+        formula: `L<sub>k</sub> = 0,7·H ; λ̄ = √(A f<sub>y</sub>/N<sub>cr</sub>) ; curva ${r.ay === 0.21 ? "a" : "b"}`, sustitucion: `L<sub>k</sub> = ${fmt(r.Lk / 1000, 2)} m ; N<sub>cr,y</sub> = ${fmt(r.Ncry, 0)} kN ; λ̄<sub>y</sub> = ${fmt(r.ly, 3)} → χ<sub>y</sub> = ${fmt(r.by.chi, 3)}`, ref: "DB SE-A §6.3.2" }),
+      num({ titulo: "Pandeo fuera del plano", simbolo: "χ<sub>z</sub>", unidad: "", valor: r.bz.chi, dec: 3,
+        formula: `Curva ${r.az === 0.34 ? "b" : "c"}`, sustitucion: `N<sub>cr,z</sub> = ${fmt(r.Ncrz, 0)} kN ; λ̄<sub>z</sub> = ${fmt(r.lz, 3)} → χ<sub>z</sub> = ${fmt(r.bz.chi, 3)}`,
+        nota: "Si las correas de fachada arriostran el pilar, la longitud de pandeo en z es menor." }),
+      num({ titulo: "Momento crítico de pandeo lateral", simbolo: "M<sub>cr</sub>", unidad: "kNm", valor: r.Mcr, dec: 1, tol: 0.02,
+        formula: "M<sub>cr</sub> = √(M<sub>LTv</sub>² + M<sub>LTw</sub>²) ; M<sub>LTv</sub> = C₁(π/L)√(GI<sub>t</sub>EI<sub>z</sub>) ; M<sub>LTw</sub> = W<sub>el,y</sub>·C₁·π²E·i<sub>f,z</sub>²/L²",
+        sustitucion: `i<sub>f,z</sub> = ${fmt(r.ifz, 1)} mm (ala comprimida + ⅓ del alma) ; M<sub>LTv</sub> = ${fmt(r.MLTv, 1)} ; M<sub>LTw</sub> = ${fmt(r.MLTw, 1)} → ${fmt(r.Mcr, 1)} kNm`, ref: "DB SE-A §6.3.3.2" }),
+      num({ titulo: "Pandeo lateral", simbolo: "χ<sub>LT</sub>", unidad: "", valor: r.bLT.chi, dec: 3,
+        formula: `λ̄<sub>LT</sub> = √(W<sub>pl,y</sub>f<sub>y</sub>/M<sub>cr</sub>) ; curva ${r.alt === 0.21 ? "a" : "b"}`, sustitucion: `λ̄<sub>LT</sub> = ${fmt(r.lLT, 3)} → χ<sub>LT</sub> = ${fmt(r.bLT.chi, 3)}` }),
+      num({ titulo: "Coeficiente de momento equivalente", simbolo: "c<sub>m,y</sub>", unidad: "", valor: r.cmy, dec: 2,
+        formula: "c<sub>m</sub> = 0,1 − 0,8·M<sub>s</sub>/M<sub>h</sub> ≥ 0,4 (M<sub>h</sub> en el empotramiento, signo contrario)", sustitucion: `0,1 − 0,8·${fmt(r.MyS, 2)}/(−${fmt(r.My, 2)}) = ${fmt(r.cmy, 2)}`, ref: "DB SE-A Tabla 6.14" }),
+      num({ titulo: "Factores de interacción", simbolo: "k<sub>y</sub>", unidad: "", valor: r.ky, dec: 3,
+        formula: "k<sub>y</sub> = 1 + (λ̄<sub>y</sub> − 0,2)·N/(χ<sub>y</sub>N<sub>pl,d</sub>) ; k<sub>z</sub> = 1 + (2λ̄<sub>z</sub> − 0,6)·N/(χ<sub>z</sub>N<sub>pl,d</sub>) ; k<sub>y,LT</sub> = 1 − 0,1λ̄<sub>z</sub>/(c<sub>m,LT</sub> − 0,25)·N/(χ<sub>z</sub>N<sub>pl,d</sub>)",
+        sustitucion: `k<sub>y</sub> = ${fmt(r.ky, 3)} ; k<sub>z</sub> = ${fmt(r.kz, 3)} ; k<sub>y,LT</sub> = ${fmt(r.kyLT, 3)}`, ref: "DB SE-A Tabla 6.13 (clases 1 y 2)" }),
+      num({ titulo: "Interacción con pandeo en el plano", simbolo: "η₁", unidad: "", valor: r.eta1, dec: 3,
+        formula: "N/(χ<sub>y</sub>A f<sub>yd</sub>) + k<sub>y</sub>c<sub>m,y</sub>M<sub>y</sub>/(χ<sub>LT</sub>W<sub>pl,y</sub>f<sub>yd</sub>) + 0,6·k<sub>z</sub>c<sub>m,z</sub>M<sub>z</sub>/(W<sub>pl,z</sub>f<sub>yd</sub>) ≤ 1",
+        sustitucion: `${r.t1.map((x) => fmt(x, 3)).join(" + ")} = ${fmt(r.eta1, 3)} → ${ok(r.eta1)}`, ref: "DB SE-A (6.51)" }),
+      num({ titulo: "Interacción con pandeo fuera del plano", simbolo: "η₂", unidad: "", valor: r.eta2, dec: 3,
+        formula: "N/(χ<sub>z</sub>A f<sub>yd</sub>) + k<sub>y,LT</sub>M<sub>y</sub>/(χ<sub>LT</sub>W<sub>pl,y</sub>f<sub>yd</sub>) + k<sub>z</sub>c<sub>m,z</sub>M<sub>z</sub>/(W<sub>pl,z</sub>f<sub>yd</sub>) ≤ 1",
+        sustitucion: `${r.t2.map((x) => fmt(x, 3)).join(" + ")} = ${fmt(r.eta2, 3)} → ${ok(r.eta2)}`, ref: "DB SE-A (6.52)",
+        nota: "Suele gobernar esta, por el pandeo fuera del plano y el pandeo lateral." }),
+    ];
+    return pasos;
+  },
+};

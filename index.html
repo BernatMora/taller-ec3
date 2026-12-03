@@ -576,7 +576,7 @@ function esquema(tipo, d) {
     s += cota(xR + 70, yC, xR + 70, yb, `h = ${fmt(d.h, 2)} m`);
     s += `<text class="dimtxt" x="${xL + 12}" y="${yA + 20}">α = ${fmt(d.alfa, 1)}°</text>`;
     s += `<text class="dimtxt" x="${xC}" y="20" text-anchor="middle">Cargas de viento por pórtico [kN/m], s = ${fmt(d.s, 2)} m, c<tspan font-size="9" dy="3">pi</tspan><tspan dy="-3"> = ${fmt(d.cpi, 1)}</tspan></text>`;
-  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte"].includes(tipo)) {
+  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea"].includes(tipo)) {
     const x0 = 40, x1 = 400, yb = 170;
     const n = 14;
     for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n; s += flecha(x, yb - 55, x, yb - 6); }
@@ -856,6 +856,27 @@ function esquema(tipo, d) {
     const cap = d.lugar && !String(d.lugar).startsWith("Otro");
     s += `<text class="dimtxt" x="${xR + 16}" y="${yA}">${cap ? esc(d.lugar) : "Zona " + esc(d.zona) + " · " + d.altitud + " m"}</text>`;
     if (d.impedimento) s += `<text class="dimtxt" x="${xR + 16}" y="${yA + 16}">con impedimento</text>`;
+
+  } else if (tipo === "pilar_esquina_sea") {
+    const x = 170, top = 50, bot = 280, qy = 1.5 * d.wy * d.by, qz = 1.5 * d.wz * d.bz;
+    s += `<line class="barra" x1="${x}" y1="${top}" x2="${x}" y2="${bot}"/>` + apoyoArt(x, top, false);
+    s += `<g class="apoyo"><path d="M${x - 18} ${bot} H${x + 18}"/>${[0, 1, 2, 3].map((i) => `<path d="M${x - 14 + i * 10} ${bot} l-6 8"/>`).join("")}</g>`;
+    s += flecha(x, 8, x, top - 20) + `<text class="cargatxt" x="${x + 12}" y="20">N<tspan font-size="9" dy="3">Ed</tspan><tspan dy="-3"> = ${fmt(d.NEd, 0)} kN</tspan></text>`;
+    for (let k = 0; k <= 8; k++) { const y = top + 8 + ((bot - top - 16) * k) / 8; s += flecha(x - 70, y, x - 6, y); }
+    s += `<text class="cargatxt" x="20" y="${top - 4}">q<tspan font-size="9" dy="3">y,d</tspan><tspan dy="-3"> = ${fmt(qy, 2)} kN/m</tspan></text>`;
+    // Ley de momentos (empotrado-articulado): M(x) = qx(3L/8 - x/2)... dibujo cualitativo
+    const n = 24, Mmax = qy * d.H ** 2 / 8 || 1, escM = 50 / Mmax; let path = "";
+    for (let i = 0; i <= n; i++) { const t = i / n, xx = t * d.H, M = qy * xx * (3 * d.H / 8 - xx / 2); path += `${i ? "L" : "M"}${x + 70 + M * escM} ${top + t * (bot - top)} `; }
+    s += `<path d="M${x + 70} ${top} V${bot}" class="dim"/><path d="${path}" fill="none" stroke="var(--accent)" stroke-width="1.5"/><text class="dimtxt" x="${x + 40}" y="${bot + 16}">M<tspan font-size="8" dy="3">base</tspan><tspan dy="-3"> = ${fmt(Mmax, 1)} kNm</tspan></text>`;
+    s += cota(x - 84, top, x - 84, bot, `H = ${fmt(d.H, 2)} m`);
+    // Planta de la esquina
+    const px = 440, py = 120;
+    s += `<path d="M${px - 70} ${py} H${px} V${py + 110}" fill="none" stroke="var(--muted)" stroke-width="6" opacity=".35"/>`;
+    s += seccionI(d.perfil, px, py, 0.3).replace(/<text[^>]*>[^<]*<\/text>/g, "");
+    s += `<text class="dimtxt" x="${px - 90}" y="${py - 50}">planta: fachada lateral</text><text class="dimtxt" x="${px + 8}" y="${py + 110}">hastial</text>`;
+    s += flecha(px + 70, py - 40, px + 30, py - 10) ;
+    if (qz) s += `<text class="cargatxt" x="${px + 20}" y="${py + 150}">q<tspan font-size="9" dy="3">z,d</tspan><tspan dy="-3"> = ${fmt(qz, 2)} kN/m</tspan></text>`;
+    s += `<text class="dimtxt" x="${px - 70}" y="${py + 170}">${esc(d.perfil)} · ${esc(d.acero)}</text>`;
   }
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Esquema del ejercicio">${s}</svg>`;
 }

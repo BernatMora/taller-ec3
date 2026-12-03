@@ -523,3 +523,13 @@ test("CTE nieve: Albacete (EA_Correas_2008) y tabla E.2", async () => {
   cerca(cte.muNieve(45), 0.5, 0.001);
   assert.ok(Number.isNaN(cte.nieveTerreno(1, 1700).sk));
 });
+
+test("Pilar de esquina DB SE-A (hoja CTE_Pilares_de_esquina2009)", async () => {
+  const cte = await import("../src/cte.js");
+  const r = cte.pilarEsquinaSEA(perfil("HEB 240"), { grado: "S275", H: 5, Llt: 5, qy: 4.4, qz: 3, NEd: 160, It: 110e4 });
+  cerca(r.fy, 265, 0.001); cerca(r.by.chi, 0.9324, 0.002); cerca(r.bz.chi, 0.7550, 0.002); cerca(r.lLT, 0.4862, 0.003);
+  cerca(r.bLT.chi, 0.9285, 0.002); cerca(r.ky, 1.0118, 0.001); cerca(r.kz, 1.0555, 0.001); cerca(r.kyLT, 0.9828, 0.001);
+  cerca(r.eta1, 0.1212, 0.005); cerca(r.eta2, 0.1774, 0.005);
+  const s = cte.pilarEsquinaSEA(perfil("HEB 160"), { grado: "S275", H: 5, Llt: 5, qy: 4.4, qz: 3, NEd: 160, It: 33.2e4 });
+  cerca(s.eta1, 0.3197, 0.005); cerca(s.eta2, 0.5114, 0.005);
+});
