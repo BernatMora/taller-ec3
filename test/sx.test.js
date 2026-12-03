@@ -1,0 +1,504 @@
+// Comprobación del motor contra los ejemplos resueltos SX (carpeta 1-Ascem).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { perfil } from "../src/perfiles.js";
+import * as ec3 from "../src/ec3.js";
+
+// Tolerancia relativa: los SX redondean a 3-4 cifras.
+function cerca(real, esperado, tol = 0.01, txt = "") {
+  const err = Math.abs(real - esperado) / Math.abs(esperado);
+  assert.ok(err <= tol, `${txt}: obtenido ${real.toFixed(4)}, esperado ${esperado} (error ${(err * 100).toFixed(2)} %)`);
+}
+
+test("Propiedades de perfiles frente a catálogo", () => {
+  const ipe400 = perfil("IPE 400");
+  cerca(ipe400.A / 100, 84.46, 0.005, "IPE400 A");
+  cerca(ipe400.Iy / 1e4, 23130, 0.005, "IPE400 Iy");
+  cerca(ipe400.Iz / 1e4, 1318, 0.005, "IPE400 Iz");
+  cerca(ipe400.It / 1e4, 51.08, 0.02, "IPE400 It");
+  cerca(ipe400.Iw / 1e6, 490000, 0.01, "IPE400 Iw");
+  cerca(ipe400.Wply / 1e3, 1307, 0.005, "IPE400 Wpl");
+  cerca(ipe400.Wely / 1e3, 1156, 0.005, "IPE400 Wel");
+  const ipe330 = perfil("IPE 330");
+  cerca(ipe330.A / 100, 62.6, 0.005, "IPE330 A");
+  cerca(ipe330.Iy / 1e4, 11770, 0.005, "IPE330 Iy");
+  cerca(ipe330.Iz / 1e4, 788.1, 0.005, "IPE330 Iz");
+  cerca(ipe330.It / 1e4, 28.15, 0.02, "IPE330 It");
+  cerca(ipe330.Iw / 1e6, 199100, 0.01, "IPE330 Iw");
+  cerca(ipe330.Wply / 1e3, 804.3, 0.005, "IPE330 Wpl");
+  const hea260 = perfil("HE 260 A");
+  cerca(hea260.A / 100, 86.8, 0.005, "HEA260 A");
+  cerca(hea260.Iy / 1e4, 10450, 0.005, "HEA260 Iy");
+  cerca(hea260.Iz / 1e4, 3668, 0.005, "HEA260 Iz");
+  const heb300 = perfil("HEB 300");
+  cerca(heb300.A / 100, 149, 0.005, "HEB300 A");
+  cerca(heb300.Iy / 1e4, 25170, 0.005, "HEB300 Iy");
+  cerca(heb300.Iz / 1e4, 8560, 0.005, "HEB300 Iz");
+});
+
+test("SX002: pilar HE 260 A arriostrado cada 3,5 m", () => {
+  const p = perfil("HE 260 A");
+  const m = ec3.acero("S235", p.tf);
+  const r = ec3.pandeoFlexion(p, m, 10500, 3500, 1000);
+  cerca(r.y.Ncr, 1964.5, 0.01, "Ncr,y");
+  cerca(r.z.Ncr, 6206.0, 0.01, "Ncr,z");
+  cerca(r.y.lambda, 1.019, 0.005, "λy");
+  cerca(r.z.lambda, 0.573, 0.005, "λz");
+  assert.equal(r.y.curva, "b");
+  assert.equal(r.z.curva, "c");
+  cerca(r.y.chi, 0.585, 0.005, "χy");
+  cerca(r.z.chi, 0.801, 0.005, "χz");
+  cerca(r.NbRd, 1193, 0.01, "Nb,Rd");
+  cerca(r.aprovechamiento, 0.84, 0.01, "NEd/Nb,Rd");
+});
+
+test("SX004: pilar HE 300 B, L = 8 m, Lcr,z = 5,6 m", () => {
+  const p = perfil("HEB 300");
+  const m = ec3.acero("S235", p.tf);
+  const r = ec3.pandeoFlexion(p, m, 8000, 5600, 2000);
+  cerca(r.y.Ncr, 8151.2, 0.01, "Ncr,y");
+  cerca(r.z.Ncr, 5657.4, 0.01, "Ncr,z");
+  cerca(r.y.lambda, 0.655, 0.005, "λy");
+  cerca(r.z.lambda, 0.787, 0.005, "λz");
+  cerca(r.y.chi, 0.808, 0.005, "χy");
+  cerca(r.z.chi, 0.671, 0.005, "χz");
+  cerca(r.NbRd, 2349.5, 0.01, "Nb,Rd");
+});
+
+test("SX003: viga IPE 400, 15 m, arriostrada por correas", () => {
+  const p = perfil("IPE 400");
+  const m = ec3.acero("S235", p.tf);
+  const Gk = 0.65 + 0.3 * 6, Qs = 0.6 * 6, Qw = -0.5 * 6;
+  cerca(Gk, 2.45, 0.001, "G");
+  const q1 = ec3.combELU(Gk, Qs);
+  const q2 = ec3.combELU(Gk, Qw, { gG: 1.0 });
+  cerca(q1, 8.71, 0.002, "q comb 1");
+  cerca(q2, -2.05, 0.005, "q comb 2");
+  const e1 = ec3.vigaBiapoyadaUniforme(q1, 15);
+  cerca(e1.MEd, 244.97, 0.002, "MEd");
+  cerca(e1.VEd, 65.33, 0.002, "VEd");
+  const cl = ec3.claseSeccionI(p, m);
+  cerca(cl.ala.c, 64.7, 0.002, "c ala");
+  cerca(cl.ala.esbeltez, 4.79, 0.005, "c/tf");
+  cerca(cl.alma.c, 331, 0.001, "c alma");
+  cerca(cl.alma.esbeltez, 38.49, 0.005, "c/tw");
+  assert.equal(cl.clase, 1);
+  const Mc = ec3.McRd(p, m, cl.clase).McRd;
+  cerca(Mc, 307.15, 0.005, "Mc,Rd");
+  const a1 = ec3.alaEquivalente(p, m, 2500, e1.MEd, Mc);
+  cerca(a1.Ifz / 1e4, 658.34, 0.01, "If,z");
+  cerca(a1.Afz / 100, 31.54, 0.01, "Af,z");
+  cerca(a1.ifz / 10, 4.57, 0.01, "if,z");
+  cerca(a1.lambda1, 93.9, 0.002, "λ1");
+  cerca(a1.lambdaF, 0.583, 0.01, "λf comb 1");
+  cerca(a1.limite, 0.627, 0.01, "límite comb 1");
+  assert.ok(a1.cumple);
+  const e2 = ec3.vigaBiapoyadaUniforme(q2, 15);
+  const a2 = ec3.alaEquivalente(p, m, 5000, e2.MEd, Mc);
+  cerca(a2.lambdaF, 1.165, 0.01, "λf comb 2");
+  cerca(a2.limite, 2.663, 0.01, "límite comb 2");
+  const v = ec3.VplRd(p, m);
+  cerca(v.Av, 4269, 0.005, "Av,z");
+  cerca(v.VplRd, 579.21, 0.005, "Vpl,Rd");
+  assert.equal(v.requiereAbolladura, false);
+  const w = ec3.flechaUniforme(Gk + Qs, 15000, p.Iy);
+  cerca(w, 82.1, 0.01, "flecha G+Q");
+  cerca(ec3.flechaUniforme(Qs, 15000, p.Iy), 48.9, 0.01, "flecha Q");
+});
+
+test("SX001: viga IPE 330 sin arriostrar, 5,7 m (pandeo lateral)", () => {
+  const p = perfil("IPE 330");
+  const m = ec3.acero("S235", p.tf);
+  const Gk = 0.482 + (2.88 + 0.75) * 2.5, Qk = 2.5 * 2.5;
+  const q = ec3.combELU(Gk, Qk);
+  cerca(q, 22.28, 0.002, "q ELU");
+  const e = ec3.vigaBiapoyadaUniforme(q, 5.7);
+  cerca(e.MEd, 90.48, 0.002, "MEd");
+  cerca(e.VEd, 63.5, 0.002, "VEd");
+  const cl = ec3.claseSeccionI(p, m);
+  assert.equal(cl.clase, 1);
+  cerca(ec3.McRd(p, m, 1).McRd, 189.01, 0.005, "Mc,Rd");
+  const c = ec3.C_CARGA.uniforme;
+  const mcr = ec3.Mcr(p, 5700, { C1: c.C1, C2: c.C2, zg: p.h / 2 });
+  cerca(mcr.Pz, 502.75, 0.01, "π²EIz/L²");
+  cerca(mcr.Mcr, 113.9, 0.015, "Mcr");
+  const lt = ec3.pandeoLateral(p, m, 1, mcr.Mcr, { metodo: "laminados", kc: c.kc });
+  cerca(lt.lambda, 1.288, 0.01, "λLT");
+  assert.equal(lt.curva, "c");
+  cerca(lt.phi, 1.34, 0.01, "φLT");
+  cerca(lt.chi, 0.48, 0.01, "χLT");
+  cerca(lt.f, 0.984, 0.005, "f");
+  cerca(lt.chiMod, 0.488, 0.01, "χLT,mod");
+  cerca(lt.MbRd, 92.24, 0.015, "Mb,Rd");
+  const v = ec3.VplRd(p, m);
+  cerca(v.Av, 3080, 0.005, "Av,z");
+  cerca(v.VplRd, 417.9, 0.005, "Vpl,Rd");
+  cerca(ec3.flechaUniforme(Gk + Qk, 5700, p.Iy), 8.8, 0.01, "flecha");
+});
+
+test("SX010: pilar continuo HE 200 A, longitud de pandeo SN008", () => {
+  const p = perfil("HEA 200");
+  const m = ec3.acero("S355", p.tf);
+  const K = (I, L) => I / L;
+  const kc = K(3690, 400);
+  for (const [tras, coef, e1, e2, kL, Ncr, lam, chi, Nb] of [
+    [false, 0.5, 0.291, 0.294, 0.601, 13250, 0.38, 0.934, 1784],
+    [true, 1.5, 0.12, 0.122, 1.079, 4102, 0.682, 0.794, 1516],
+  ]) {
+    const eta1 = ec3.factorDistribucion(kc, K(3690, 350), [{ I: 33740, L: 700 }, { I: 33740, L: 700 }], coef);
+    const eta2 = ec3.factorDistribucion(kc, K(7760, 400), [{ I: 48200, L: 700 }, { I: 48200, L: 700 }], coef);
+    cerca(eta1, e1, 0.01, "η1");
+    cerca(eta2, e2, 0.01, "η2");
+    const f = ec3.factorLongitudPandeo(eta1, eta2, tras);
+    cerca(f, kL, 0.005, "Lcr/L");
+    const r = ec3.pandeoFlexion(p, m, f * 4000, 1, 743);
+    cerca(r.y.Ncr, Ncr, 0.01, "Ncr,y");
+    cerca(r.y.lambda, lam, 0.01, "λy");
+    cerca(r.y.chi, chi, 0.005, "χy");
+    cerca(r.y.chi * p.A * m.fy / 1e3, Nb, 0.01, "Nb,Rd");
+  }
+});
+
+test("Ejercicios: los pasos reproducen los resultados de los SX", async () => {
+  const { EJERCICIOS } = await import("../src/ejercicios.js");
+  const { generarPasos } = await import("../src/pasos.js");
+  const buscar = (id, simbolo) => {
+    const pasos = generarPasos(EJERCICIOS.find((e) => e.id === id));
+    const p = pasos.find((x) => x.simbolo === simbolo);
+    assert.ok(p, `${id}: falta el paso ${simbolo}`);
+    return p.valor;
+  };
+  cerca(buscar("pilar-arriostrado", "N<sub>b,Rd</sub>"), 1193, 0.01, "SX002 Nb,Rd");
+  cerca(buscar("pilar-empotrado", "N<sub>b,Rd</sub>"), 2349.5, 0.01, "SX004 Nb,Rd");
+  cerca(buscar("pilar-portico-intraslacional", "N<sub>b,y,Rd</sub>"), 1784, 0.01, "SX010a");
+  cerca(buscar("pilar-portico-traslacional", "N<sub>b,y,Rd</sub>"), 1516, 0.01, "SX010b");
+  cerca(buscar("viga-forjado-sin-arriostrar", "M<sub>y,Ed</sub>"), 90.48, 0.005, "SX001 MEd");
+  cerca(buscar("viga-forjado-sin-arriostrar", "M<sub>b,Rd</sub>"), 92.24, 0.015, "SX001 Mb,Rd");
+  cerca(buscar("viga-cubierta-correas", "M<sub>y,Ed</sub>"), 244.97, 0.005, "SX003 MEd");
+  cerca(buscar("viga-cubierta-correas", "λ̄<sub>f</sub>"), 0.583, 0.01, "SX003 λf");
+  cerca(buscar("viga-cubierta-correas", "λ̄<sub>f,2</sub>"), 1.165, 0.01, "SX003 λf2");
+  cerca(buscar("viga-cubierta-correas", "V<sub>pl,z,Rd</sub>"), 579.21, 0.005, "SX003 Vpl");
+  for (const e of EJERCICIOS) for (const p of generarPasos(e)) assert.ok(Number.isFinite(p.valor) || typeof p.valor === "string", `${e.id} ${p.titulo}`);
+});
+
+test("SX021: correa IPE 180 S275 con chapa grecada", () => {
+  const p = perfil("IPE 180");
+  const m = ec3.acero("S275", p.tf);
+  cerca(p.It / 1e4, 4.79, 0.02, "It");
+  cerca(p.Iw / 1e6, 7430, 0.01, "Iw");
+  const ch = ec3.rigidezChapa(p, 7200, { t: 0.7, hw: 40, s: 3000 });
+  cerca(ch.S, 10680, 0.01, "S");
+  cerca(ch.Smin, 9706, 0.01, "Smin");
+  const G = (18.8 * 9.81) / 1000 + 0.24 * 3, Qs = 0.618 * 3, Qw = 0.73 * 3;
+  cerca(ec3.combELU(G, Qs), 4.0, 0.005, "q+");
+  const qn = 1.0 * G - 1.5 * Qw;
+  cerca(qn, -2.38, 0.01, "q-");
+  cerca(ec3.vigaBiapoyadaUniforme(qn, 7.2).MEd, -15.42, 0.01, "M-");
+  cerca(ec3.McRd(p, m, 1).McRd, 45.76, 0.005, "Mc,Rd");
+  const Mcr = ec3.McrArriostradoTraccion(p, 7200, p.h / 2);
+  cerca(Mcr, 27.2, 0.01, "Mcr (LTBeam)");
+  const lt = ec3.pandeoLateral(p, m, 1, 27.2, { metodo: "laminados", kc: 1 });
+  cerca(lt.lambda, 1.297, 0.005, "λLT");
+  assert.equal(lt.curva, "b");
+  cerca(lt.phi, 1.283, 0.005, "φLT");
+  cerca(lt.chi, 0.525, 0.005, "χLT");
+  cerca(lt.MbRd, 24.02, 0.005, "Mb,Rd");
+  const v = ec3.VplRd(p, m);
+  cerca(v.Av, 1120, 0.01, "Av");
+  cerca(v.VplRd, 177.8, 0.01, "Vpl");
+  cerca(ec3.flechaUniforme(G, 7200, p.Iy), 11.4, 0.015, "w G");
+  cerca(ec3.flechaUniforme(Qs, 7200, p.Iy), 23.5, 0.015, "w Q");
+});
+
+test("Ejercicio correa reproduce SX021", async () => {
+  const { EJERCICIOS } = await import("../src/ejercicios.js");
+  const { generarPasos } = await import("../src/pasos.js");
+  const pasos = generarPasos(EJERCICIOS.find((e) => e.id === "correa-ipe"));
+  const v = (s) => pasos.find((x) => x.simbolo === s).valor;
+  cerca(v("M<sub>Ed,1</sub>"), 25.92, 0.005, "M+");
+  cerca(v("M<sub>Ed,2</sub>"), -15.42, 0.01, "M-");
+  cerca(v("M<sub>b,Rd</sub>"), 24.02, 0.01, "Mb,Rd");
+  cerca(v("S<sub>mín</sub>"), 9706, 0.01, "Smin");
+});
+
+test("SX016: viento y nieve en cubierta a dos aguas", async () => {
+  const ec1 = await import("../src/ec1.js");
+  const v = ec1.presionViento({ vb0: 26, categoria: "II", z: 7.3 });
+  cerca(v.qb, 422.5, 0.001, "qb");
+  cerca(v.cr, 0.947, 0.005, "cr");
+  cerca(v.qp, 0.911, 0.005, "qp");
+  const par = ec1.cpeParedes(7.3, 30);
+  assert.equal(par.D, 0.7); assert.equal(par.E, -0.3);
+  const cub = ec1.cpeCubiertaDosAguas(5);
+  assert.equal(cub.G, -1.2); assert.equal(cub.H, -0.6);
+  const w = (cpe) => Math.abs(cpe - 0.2) * v.qp * 7.2;
+  cerca(w(cub.G), 9.18, 0.01, "wG");
+  cerca(w(cub.H), 5.25, 0.01, "wH");
+  cerca(w(par.E), 3.28, 0.01, "wE");
+  const sk = ec1.skAnexoC(2, 175);
+  cerca(sk, 0.772, 0.005, "sk");
+  cerca(ec1.mu1(5) * sk, 0.618, 0.005, "s");
+  cerca(ec1.mu1(5) * sk * 7.2, 4.45, 0.005, "s por pórtico");
+});
+
+test("Ejercicio cargas de nave reproduce SX016", async () => {
+  const { EJERCICIOS } = await import("../src/ejercicios.js");
+  const { generarPasos } = await import("../src/pasos.js");
+  const pasos = generarPasos(EJERCICIOS.find((e) => e.id === "cargas-nave"));
+  const v = (s) => pasos.find((x) => x.simbolo === s).valor;
+  cerca(v("q<sub>p</sub>(z)"), 0.911, 0.005, "qp");
+  cerca(-v("w<sub>G</sub>"), 9.18, 0.01, "wG");
+  cerca(-v("w<sub>H</sub>"), 5.25, 0.01, "wH");
+  cerca(v("s·s<sub>pórt</sub>"), 4.45, 0.005, "nieve");
+});
+
+test("SX029: pilar IPE 600 de pórtico, flexocompresión Anexo A", () => {
+  const p = perfil("IPE 600");
+  const m = ec3.acero("S275", p.tf);
+  const r = ec3.interaccionAnexoA(p, m, { Lcr_y: 5990, Lcr_z: 5990, NEd: 161.5, MyEd: 755, psi: 0 });
+  cerca(r.pf.y.Ncr, 53190, 0.01, "Ncr,y");
+  cerca(r.pf.y.chi, 0.9813, 0.005, "χy");
+  cerca(r.pf.z.Ncr, 1956, 0.01, "Ncr,z");
+  cerca(r.pf.z.chi, 0.3495, 0.01, "χz");
+  cerca(r.Mcr, 1351, 0.015, "Mcr");
+  cerca(r.lt.lambda, 0.8455, 0.01, "λLT");
+  cerca(r.lt.chi, 0.7352, 0.01, "χLT");
+  cerca(r.lt.f, 0.8765, 0.005, "f");
+  cerca(r.chiLT, 0.8388, 0.01, "χLT,mod");
+  cerca(r.muz, 0.9447, 0.005, "μz");
+  cerca(r.wy, 1.144, 0.01, "wy");
+  assert.equal(r.wz, 1.5);
+  cerca(r.NcrT, 4869, 0.015, "Ncr,T");
+  cerca(r.Mcr0, 763.3, 0.015, "Mcr0");
+  cerca(r.lambda0, 1.125, 0.01, "λ0");
+  cerca(r.lambda0lim, 0.2582, 0.01, "λ0lim");
+  cerca(r.epsY, 23.76, 0.02, "εy");
+  cerca(r.Cmy0, 0.7896, 0.002, "Cmy0");
+  cerca(r.Cmy, 0.9641, 0.005, "Cmy");
+  assert.equal(r.CmLT, 1);
+  cerca(r.Cyy, 0.9849, 0.005, "Cyy");
+  cerca(r.Czy, 0.9318, 0.01, "Czy");
+  cerca(r.kyy, 0.9818, 0.01, "kyy");
+  cerca(r.kzy, 0.5138, 0.01, "kzy");
+  cerca(r.ec661, 0.9534, 0.015, "ec. 6.61");
+  cerca(r.ec662, 0.5867, 0.015, "ec. 6.62");
+});
+
+test("Ejercicio pilar de nave reproduce SX029", async () => {
+  const { EJERCICIOS } = await import("../src/ejercicios.js");
+  const { generarPasos } = await import("../src/pasos.js");
+  const pasos = generarPasos(EJERCICIOS.find((e) => e.id === "pilar-portico-nave"));
+  const v = (s) => pasos.find((x) => x.simbolo === s).valor;
+  cerca(v("α"), 0.548, 0.005, "α");
+  cerca(v("396ε/(13α−1)"), 59.49, 0.01, "límite alma");
+  assert.equal(v("Clase"), 1);
+  cerca(v("V<sub>pl,Rd</sub>"), 1330, 0.01, "Vpl");
+  cerca(v("N<sub>pl,Rd</sub>"), 4290, 0.01, "Npl");
+  cerca(v("M<sub>N,y,Rd</sub>"), 965.8, 0.01, "Mpl");
+  cerca(v("Ec. 6.61"), 0.9534, 0.015, "6.61");
+  cerca(v("Ec. 6.62"), 0.5867, 0.015, "6.62");
+});
+
+test("SX019: placa base de pilar HEA 360 a compresión", async () => {
+  const u = await import("../src/uniones.js");
+  const p = perfil("HEA 360");
+  const r = u.placaBaseCompresion(p, { NEd: 1500, fck: 25, fyp: 235, bp: 340, hp: 390, alfa: 1.5 });
+  cerca(r.fjd, 16.7, 0.005, "fjd");
+  cerca(r.A1, 76835, 0.01, "Ac0 (1)");
+  cerca(r.A2, 89820, 0.005, "Ac0 (2)");
+  assert.ok(r.cortaProyeccion);
+  cerca(r.C, 31610, 0.01, "C");
+  cerca(r.c, 61.0, 0.01, "c");
+  cerca(r.Af, 33490, 0.01, "Ac0,f");
+  cerca(r.Aw, 25476, 0.01, "Ac0,w");
+  cerca(r.NRd, 1544, 0.01, "Nj,Rd");
+  cerca(r.tmin, 28.2, 0.01, "tp,min");
+});
+
+test("Ejercicio placa base reproduce SX019", async () => {
+  const { EJERCICIOS } = await import("../src/ejercicios.js");
+  const { generarPasos } = await import("../src/pasos.js");
+  const pasos = generarPasos(EJERCICIOS.find((e) => e.id === "placa-base-compresion"));
+  const v = (s) => pasos.find((x) => x.simbolo === s).valor;
+  cerca(v("N<sub>j,Rd</sub>"), 1544, 0.01, "Nj,Rd");
+  cerca(v("t<sub>p,mín</sub>"), 28.2, 0.01, "tp");
+});
+
+test("SX012: unión articulada IPE 300 a ala de HEA 200 con chapa frontal", async () => {
+  const u = await import("../src/uniones.js");
+  const v = perfil("IPE 300");
+  const t = u.tornillo("M20", "8.8");
+  const r = u.chapaFrontalArticulada(v, { hp: 230, bp: 200, tp: 10, fy: 235, fu: 360 }, t,
+    { n1: 3, n2: 2, e1: 45, p1: 70, e2: 50, e2c: 50, p3: 100, a: 4 }, { acero_viga: "S235", fyv: 235, fyc: 235, tfc: 10 });
+  cerca(r.ductil, 13.18, 0.005, "ductilidad");
+  cerca(r.amin, 2.7, 0.01, "a mín");
+  cerca(r.FvRd, 94.08, 0.002, "Fv,Rd");
+  cerca(r.VRd1, 452, 0.005, "VRd1");
+  cerca(r.ab, 0.68, 0.01, "αb");
+  assert.equal(r.k1, 2.5);
+  cerca(r.FbRd, 97.92, 0.01, "Fb,Rd");
+  cerca(r.VRd2, 588, 0.01, "VRd2");
+  cerca(r.VRd8, 200, 0.01, "VRd8");
+  cerca(r.mp, 41.93, 0.002, "mp");
+  assert.equal(r.np, 50);
+  cerca(r.Mpl, 1.88, 0.005, "Mpl");
+  cerca(r.F1, 215, 0.01, "F ep1");
+  cerca(r.FtRd, 160.4, 0.002, "Ft,Rd");
+  cerca(r.F2, 564, 0.01, "F ep2");
+});
+
+test("Ejercicio chapa frontal reproduce SX012", async () => {
+  const { EJERCICIOS } = await import("../src/ejercicios.js");
+  const { generarPasos } = await import("../src/pasos.js");
+  const pasos = generarPasos(EJERCICIOS.find((e) => e.id === "union-chapa-frontal"));
+  const v = (s) => pasos.find((x) => x.simbolo === s).valor;
+  cerca(v("V<sub>Rd</sub>"), 200, 0.01, "VRd");
+  cerca(v("N<sub>Rd,u,2</sub>"), 215, 0.01, "NRd,u");
+});
+
+test("SX017: perfiles UPE y cordón superior empresillado", async () => {
+  const { perfilU } = await import("../src/perfiles.js");
+  const ec3 = await import("../src/ec3.js");
+  const ch = perfilU("UPE 160");
+  cerca(ch.A, 2170, 0.005, "A UPE160"); cerca(ch.Iy, 911e4, 0.005, "Iy"); cerca(ch.Iz, 107e4, 0.005, "Iz");
+  cerca(ch.Wplz, 40.7e3, 0.005, "Wpl,z");
+  cerca(perfilU("UPE 80").A, 1010, 0.005, "A UPE80");
+  const h0 = 80 + 2 * ch.ys; cerca(h0, 125.4, 0.002, "h0");
+  const c5 = Math.cos((5 * Math.PI) / 180);
+  const r = ec3.cordonEmpresillado(ch, 355, { L_plano: 1500 / c5, L_fuera: 3000 / c5, a: 1000, h0, l_pres: 200, t_pres: 4 }, 721);
+  cerca(r.plano.NbRd, 1459, 0.005, "Nb,Rd plano");
+  cerca(r.I1, 19.2e6, 0.005, "I1"); assert.equal(r.mu, 1);
+  cerca(r.Ncr, 4392, 0.005, "Ncr"); cerca(r.Sv, 4435, 0.005, "Sv");
+  cerca(r.MEd, 6.4, 0.015, "MEd"); cerca(r.Nch, 405.9, 0.003, "Nch,Ed");
+  cerca(r.VEd, 6.7, 0.01, "VEd"); cerca(r.Mch, 1.7, 0.02, "Mch");
+  cerca(r.cordon.NbRd, 610, 0.005, "Nb,Rd cordón"); cerca(r.MzRd, 14.45, 0.005, "Mz,Rd");
+  cerca(r.kzz, 1.25, 0.005, "kzz"); cerca(r.interaccion, 0.81, 0.01, "interacción");
+  cerca(r.presilla.Vb, 53.4, 0.01, "Vb"); cerca(r.presilla.VplRd, 164, 0.005, "Vpl presilla");
+  cerca(r.presilla.MplRd, 14.2, 0.005, "Mpl presilla"); cerca(r.NtRd, 1541, 0.005, "Nt,Rd");
+});
+
+test("SX017: diagonal UPE 80 y ejercicios", async () => {
+  const { EJERCICIOS } = await import("../src/ejercicios.js");
+  const { generarPasos } = await import("../src/pasos.js");
+  const v = (id, s) => generarPasos(EJERCICIOS.find((e) => e.id === id)).find((x) => x.simbolo === s).valor;
+  cerca(v("celosia-diagonal", "N<sub>b,Rd,z</sub>"), 199, 0.01, "Nb,Rd plano");
+  cerca(v("celosia-diagonal", "N<sub>b,Rd,y</sub>"), 297, 0.005, "Nb,Rd fuera");
+  cerca(v("celosia-diagonal", "N<sub>t,Rd</sub>"), 359, 0.005, "Nt,Rd");
+  cerca(v("celosia-cordon-superior", "N<sub>ch,Ed</sub>"), 405.9, 0.003, "Nch");
+  cerca(v("celosia-cordon-superior", "η<sub>ch</sub>"), 0.81, 0.01, "η");
+});
+
+test("CTE: viento en cubierta (UCLM, Correas 2008, Albacete)", async () => {
+  const c = await import("../src/cte.js");
+  const r = c.vientoCubiertaCTE({ d: 18, b: 60, hp: 5, alfa: (Math.atan(0.2) * 180) / Math.PI, zona: "A", grado: "II" });
+  cerca(r.ex.Ce, 2.549, 0.002, "Ce"); cerca(r.exi.Ce, 2.14, 0.01, "Cei"); cerca(r.AT.F, 4.62, 0.005, "AF");
+  cerca(r.V1.G, 0.13, 0.05, "V1 G"); cerca(r.V1.J, -0.22, 0.02, "V1 J");
+  cerca(r.V2.F, -1.53, 0.005, "V2 F"); cerca(r.V2.G, -0.95, 0.005, "V2 G"); cerca(r.V2.H, -0.41, 0.01, "V2 H");
+  cerca(r.V2.I, -0.18, 0.01, "V2 I"); cerca(r.V2.J, -0.56, 0.01, "V2 J");
+  cerca(r.V3.F, -1.63, 0.005, "V3 F"); cerca(r.V3.G, -1.38, 0.005, "V3 G"); cerca(r.V3.H, -0.64, 0.01, "V3 H"); cerca(r.V3.I, -0.54, 0.01, "V3 I");
+  cerca(r.qeiS, 0.45, 0.01, "qei succión"); cerca(r.qeiP, -0.63, 0.01, "qei presión");
+  cerca(r.presMax, 0.59, 0.01, "presión máx"); cerca(r.succMax, -1.65, 0.005, "succión máx");
+  cerca(r.neto(r.V2.F).conPresionInt, -2.27, 0.005, "V2 F"); cerca(r.neto(r.V3.F).conPresionInt, -2.38, 0.005, "V3 F");
+});
+
+test("CTE: correa IPE 120 de la nave de Albacete", async () => {
+  const { EJERCICIOS } = await import("../src/ejercicios.js");
+  const { generarPasos } = await import("../src/pasos.js");
+  const pasos = generarPasos(EJERCICIOS.find((e) => e.id === "correa-cte"));
+  const v = (s) => pasos.find((x) => x.simbolo === s).valor;
+  cerca(v("s"), 1.53, 0.005, "s"); cerca(v("G"), 0.56, 0.01, "G"); cerca(v("V2"), -2.52, 0.005, "V2"); cerca(v("N1"), 0.90, 0.01, "N1");
+  cerca(v("q<sub>z,Ed</sub>"), -3.34, 0.005, "qz"); cerca(v("M<sub>y,Ed</sub>"), 15.03, 0.005, "My");
+  cerca(v("M<sub>z,Ed</sub> (n=1)"), 0.41, 0.05, "Mz"); cerca(v("V<sub>pl,Rd</sub>"), 79.8, 0.005, "Vpl");
+  cerca(v("M<sub>pl,y,Rd</sub>"), 15.92, 0.005, "Mply"); cerca(v("η<sub>1</sub>"), 1.06, 0.015, "η sin tirantillas");
+  cerca(v("η"), 0.96, 0.01, "η"); cerca(v("q<sub>z,k</sub>"), 1.97, 0.01, "qzk");
+  cerca(v("δ<sub>máx</sub>"), 1.99, 0.015, "flecha"); cerca(v("R"), 25.05, 0.005, "R");
+});
+
+test("CTE: viento en pilares laterales (UCLM, Pilares 2008)", async () => {
+  const { EJERCICIOS } = await import("../src/ejercicios.js");
+  const { generarPasos } = await import("../src/pasos.js");
+  const pasos = generarPasos(EJERCICIOS.find((e) => e.id === "viento-pilares-cte"));
+  const v = (s) => pasos.find((x) => x.simbolo === s).valor;
+  cerca(v("C<sub>e</sub>"), 2.37, 0.005, "Ce"); cerca(v("c<sub>pe,D</sub>"), 0.72, 0.01, "D"); cerca(v("c<sub>pe,E</sub>"), -0.33, 0.015, "E");
+  cerca(v("V<sub>pf,1</sub>"), 1.17, 0.01, "Vpf1"); cerca(v("V<sub>pd,3</sub>"), -0.96, 0.015, "Vpd3"); cerca(v("V<sub>p,4</sub>"), -1.43, 0.005, "Vp4");
+  cerca(v("X"), 10.88, 0.01, "X"); cerca(v("C"), 6.16, 0.025, "C");
+  cerca(v("M<sub>Ed,y</sub>"), 92.60, 0.01, "M frontal"); cerca(v("V<sub>Ed</sub>"), 44.85, 0.01, "V frontal");
+  cerca(v("N<sub>Ed</sub>"), 124.14, 0.005, "NEd"); cerca(v("V<sub>pl,Rd</sub>"), 375.8, 0.005, "Vpl");
+  cerca(v("M<sub>Ed</sub>/M<sub>pl,Rd</sub>"), 0.55, 0.01, "M/Mpl");
+});
+
+test("SX013: unión articulada con cartela", async () => {
+  const { EJERCICIOS } = await import("../src/ejercicios.js");
+  const { generarPasos } = await import("../src/pasos.js");
+  const pasos = generarPasos(EJERCICIOS.find((e) => e.id === "union-cartela"));
+  const v = (s) => pasos.find((x) => x.simbolo === s).valor;
+  cerca(v("a<sub>mín</sub>"), 4.6, 0.005, "a mín"); cerca(v("β"), 0.43, 0.01, "β");
+  cerca(v("V<sub>Rd,1</sub>"), 173, 0.005, "VRd1"); cerca(v("F<sub>b,Rd,ver</sub>"), 97.92, 0.01, "Fb ver");
+  cerca(v("F<sub>b,Rd,hor</sub>"), 109.44, 0.005, "Fb hor"); cerca(v("V<sub>Rd,2</sub>"), 192, 0.005, "VRd2");
+  cerca(v("F<sub>b,w,ver</sub>"), 82.81, 0.005, "Fbw ver"); cerca(v("F<sub>b,w,hor</sub>"), 77.70, 0.005, "Fbw hor");
+  cerca(v("V<sub>Rd,8</sub>"), 146, 0.005, "VRd8"); cerca(v("V<sub>Rd</sub>"), 146, 0.005, "VRd");
+  cerca(v("N<sub>Rd,u,1</sub>"), 321, 0.005, "Nu1"); cerca(v("N<sub>Rd,u,2</sub>"), 373, 0.005, "Nu2"); cerca(v("N<sub>Rd,u,5</sub>"), 265, 0.005, "Nu5");
+  assert.equal(v("Dúctil"), "Sí");
+});
+
+test("SX018: empalme de pilar sin contacto", async () => {
+  const { EJERCICIOS } = await import("../src/ejercicios.js");
+  const { generarPasos } = await import("../src/pasos.js");
+  const pasos = generarPasos(EJERCICIOS.find((e) => e.id === "empalme-pilar"));
+  const v = (s) => pasos.find((x) => x.simbolo === s).valor;
+  cerca(v("N<sub>Ed,fp,c</sub>"), 719, 0.005, "Nfp,c"); cerca(v("N<sub>Ed,fp,t</sub>"), -251, 0.015, "Nfp,t");
+  cerca(v("N<sub>Rd,fp,c</sub>"), 1108, 0.03, "NRd,fp,c (χ=1 en SX)"); cerca(v("β<sub>p</sub>"), 0.81, 0.005, "βp");
+  cerca(v("F<sub>v,Rd,fp</sub>"), 110, 0.005, "Fv"); cerca(v("(F<sub>b,Rd</sub>)<sub>mín</sub>"), 188, 0.005, "Fb min");
+  cerca(v("V<sub>Rd,fp</sub>"), 880, 0.005, "VRd,fp"); cerca(v("N<sub>Ed,wp</sub>"), 222, 0.005, "Nwp");
+  cerca(v("N<sub>Rd,wp,c</sub>"), 383, 0.015, "NRd,wp"); cerca(v("V<sub>Rd,wp</sub>"), 418, 0.005, "VRd,wp");
+  cerca(v("N<sub>Ed,w</sub>"), 444, 0.005, "Nw"); cerca(v("V<sub>Rd,w</sub>"), 472, 0.005, "VRd,w");
+  cerca(v("N<sub>net,u</sub>"), 1042, 0.005, "Nnet"); cerca(v("N<sub>Rd,u</sub>"), 2000, 0.005, "NRd,u");
+});
+
+// ---------- Conformados en frío ----------
+import * as cf from "../src/conformado.js";
+const C200 = { h: 200, b1: 74, b2: 66, c: 20.8, r: 3, tnom: 2, t: 1.96, fyb: 350 };
+
+test("SX022 sección C a flexión: propiedades eficaces", () => {
+  const s = cf.seccionCFlexion(C200);
+  cerca(s.Abr, 732, 0.005); cerca(s.zb1, 96.88, 0.002);
+  cerca(s.ini.lb, 0.789, 0.002); cerca(s.ini.rho, 0.914, 0.002); cerca(s.ini.As, 103.3, 0.002);
+  cerca(s.ini.b1, 61.73, 0.002); cerca(s.ini.Is, 3663, 0.002);
+  cerca(s.p1.K, 0.439, 0.003); cerca(s.p1.scr, 355.78, 0.002); cerca(s.p1.chi, 0.753, 0.002);
+  cerca(s.chi, 0.737, 0.015); // el SX corta la iteración antes
+  cerca(s.hc, 101.6, 0.003); cerca(s.psi, -0.949, 0.005); cerca(s.rhow, 0.959, 0.003);
+  cerca(s.Aeff, 689.2, 0.003); cerca(s.zc, 102.3, 0.003); cerca(s.Ieff, 4.14e6, 0.005);
+  cerca(s.Wc, 40460, 0.005); cerca(s.Wt, 43260, 0.005);
+});
+
+test("SX023 sección C a compresión: área eficaz", () => {
+  const s = cf.seccionCCompresion(C200);
+  cerca(s.ini2.lb, 0.702, 0.002); cerca(s.ini2.As, 100.2, 0.002); cerca(s.ini2.b1, 54.41, 0.002);
+  cerca(s.p1.kf, 0.97, 0.005); cerca(s.p1.K1, 0.331, 0.003); cerca(s.p1.K2, 0.406, 0.025);
+  cerca(s.p1.s1, 309, 0.003); cerca(s.p1.chi1, 0.701, 0.002); cerca(s.p1.chi2, 0.748, 0.006);
+  cerca(s.chi1, 0.683, 0.02); cerca(s.chi2, 0.744, 0.01); cerca(s.r1.be, 36, 0.01); cerca(s.r2.be, 32, 0.01);
+  cerca(s.rhow, 0.414, 0.002); cerca(s.Aeff, 436.7, 0.005); cerca(s.zG1, 98.44, 0.005);
+});
+
+test("SX024 montante a compresión y SX025 a tracción", () => {
+  const s = cf.seccionCCompresion({ h: 100, b1: 40, b2: 40, c: 15, r: 3, tnom: 1, t: 0.96, fyb: 350 });
+  cerca(s.Aeff, 118, 0.01); cerca(s.yc, 12.88, 0.002); cerca(s.ycEff, 15.92, 0.003);
+  const NEd = (1.35 * 0.6 + 1.5 * 1.5) * 5 + 10;
+  cerca(NEd, 25.3, 0.001);
+  cerca(NEd / s.NcRd + NEd * s.eNz / 1000 / (1274 * 350 / 1e6), 0.785, 0.01);
+  const f = cf.fyMedio({ fyb: 350, fu: 420, t: 0.96, Ag: 198 });
+  cerca(f.fya, 359.1, 0.001); cerca(f.fya * 198 / 1000, 71.1, 0.002);
+});
+
+test("SX026 vigueta C conformada", () => {
+  const v = cf.viguetaC(C200, { L: 5, qG: 0.47, qQ: 1.5, ss: 80 });
+  cerca(v.b.Igr, 4.496e6, 0.001); cerca(v.MEd, 9.03, 0.002); cerca(v.McRd, 14.16, 0.006);
+  cerca(v.VplRd, 78.42, 0.001); cerca(v.lw, 1.427, 0.001); cerca(v.VbRd, 45.7, 0.002);
+  cerca(v.RwRd, 7.396, 0.001); cerca(v.sgr, 132.7, 0.002); cerca(v.Ific, 4.361e6, 0.002); cerca(v.flecha, 17.51, 0.003);
+});
+
+test("SX028 unión con tornillos autorroscantes", () => {
+  const r = cf.tornilloAutorroscante({ d: 6.3, t: 1.16, t1: 1.46, fu: 420, nf: 4, Anet: 298 - 2 * 6.3 * 1.46, FvRk: 13.5 });
+  cerca(r.a1, 1.373, 0.001); cerca(r.alfa, 1.498, 0.001); cerca(r.FbRd, 3.68, 0.002);
+  cerca(r.FnRd, 93.95, 0.001); cerca(r.FvRd, 10.8, 0.001); cerca(3 / r.FRd, 0.815, 0.002);
+});

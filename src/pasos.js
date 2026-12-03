@@ -1,0 +1,1608 @@
+// Generadores de pasos: convierten los datos de un ejercicio en la secuencia de cálculo
+// que el usuario resuelve paso a paso. Cada paso:
+//   { titulo, simbolo, unidad, valor, dec, formula, sustitucion, ref, tipo, opciones, nota }
+// tipo: "numero" (se pide el valor), "opcion" (se elige entre opciones), "info" (solo se muestra).
+
+import { perfil, perfilU } from "./perfiles.js";
+import * as ec3 from "./ec3.js";
+import * as ec1 from "./ec1.js";
+import * as un from "./uniones.js";
+
+export const fmt = (x, d = 2) =>
+  typeof x === "number" ? x.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d }) : String(x);
+
+const num = (o) => ({ tipo: "numero", tol: 0.01, ...o });
+const opc = (o) => ({ tipo: "opcion", ...o });
+const info = (o) => ({ tipo: "info", ...o });
+
+// ---------- Bloques reutilizables ----------
+function pasosMaterial(p, m) {
+  return [
+    num({
+      titulo: "Límite elástico", simbolo: "f<sub>y</sub>", unidad: "N/mm²", valor: m.fy, dec: 0, tol: 0,
+      formula: `Acero ${m.grado}, espesor máximo t<sub>f</sub> = ${fmt(p.tf, 1)} mm`,
+      sustitucion: `t ${p.tf <= 40 ? "≤" : ">"} 40 mm → f<sub>y</sub> = ${m.fy} N/mm²`,
+      ref: "EN 1993-1-1 Tabla 3.1",
+    }),
+    num({
+      titulo: "Parámetro ε", simbolo: "ε", unidad: "", valor: m.eps, dec: 3, tol: 0.005,
+      formula: "ε = √(235 / f<sub>y</sub>)", sustitucion: `ε = √(235 / ${m.fy}) = ${fmt(m.eps, 3)}`,
+      ref: "EN 1993-1-1 Tabla 5.2",
+    }),
+  ];
+}
+
+function pasosClasificacion(p, m, modo = "flexion") {
+  const cl = ec3.claseSeccionI(p, m, modo);
+  const limAlma = modo === "flexion" ? "72ε / 83ε / 124ε" : "33ε / 38ε / 42ε";
+  return {
+    cl,
+    pasos: [
+      num({
+        titulo: "Ala: esbeltez c/t", simbolo: "c/t<sub>f</sub>", unidad: "", valor: cl.ala.esbeltez, dec: 2,
+        formula: "c = (b − t<sub>w</sub> − 2r) / 2 ;  c/t<sub>f</sub>",
+        sustitucion: `c = (${p.b} − ${fmt(p.tw, 1)} − 2·${p.r}) / 2 = ${fmt(cl.ala.c, 1)} mm → c/t<sub>f</sub> = ${fmt(cl.ala.esbeltez, 2)}`,
+        ref: "EN 1993-1-1 Tabla 5.2 (hoja 2)",
+        nota: `Límites clase 1/2/3: 9ε / 10ε / 14ε = ${cl.ala.limites.map((x) => fmt(x, 1)).join(" / ")}`,
+      }),
+      opc({ titulo: "Clase del ala", simbolo: "Clase ala", valor: cl.ala.clase, opciones: [1, 2, 3, 4], ref: "EN 1993-1-1 Tabla 5.2" }),
+      num({
+        titulo: `Alma (${modo === "flexion" ? "flexión" : "compresión"}): esbeltez c/t`, simbolo: "c/t<sub>w</sub>", unidad: "",
+        valor: cl.alma.esbeltez, dec: 2,
+        formula: "c = h − 2t<sub>f</sub> − 2r ;  c/t<sub>w</sub>",
+        sustitucion: `c = ${p.h} − 2·${fmt(p.tf, 1)} − 2·${p.r} = ${fmt(cl.alma.c, 1)} mm → c/t<sub>w</sub> = ${fmt(cl.alma.esbeltez, 2)}`,
+        ref: "EN 1993-1-1 Tabla 5.2 (hoja 1)",
+        nota: `Límites clase 1/2/3: ${limAlma} = ${cl.alma.limites.map((x) => fmt(x, 1)).join(" / ")}`,
+      }),
+      opc({ titulo: "Clase del alma", simbolo: "Clase alma", valor: cl.alma.clase, opciones: [1, 2, 3, 4], ref: "EN 1993-1-1 Tabla 5.2" }),
+      opc({
+        titulo: "Clase de la sección", simbolo: "Clase", valor: cl.clase, opciones: [1, 2, 3, 4],
+        formula: "La más desfavorable entre ala y alma", ref: "EN 1993-1-1 §5.5.2(6)",
+      }),
+    ],
+  };
+}
+
+function pasosPandeoEje(p, m, eje, Lcr, NEd) {
+  const r = ec3.pandeoFlexion(p, m, eje === "y" ? Lcr : 1, eje === "z" ? Lcr : 1, NEd)[eje];
+  const I = eje === "y" ? p.Iy : p.Iz;
+  return {
+    r,
+    pasos: [
+      num({
+        titulo: `Axil crítico eje ${eje}`, simbolo: `N<sub>cr,${eje}</sub>`, unidad: "kN", valor: r.Ncr, dec: 1,
+        formula: `N<sub>cr,${eje}</sub> = π²·E·I<sub>${eje}</sub> / L<sub>cr,${eje}</sub>²`,
+        sustitucion: `π² · 210000 · ${fmt(I / 1e4, 0)}·10⁴ / ${fmt(Lcr, 0)}² = ${fmt(r.Ncr, 1)} kN`,
+        ref: "EN 1993-1-1 §6.3.1.2",
+      }),
+      num({
+        titulo: `Esbeltez adimensional eje ${eje}`, simbolo: `λ̄<sub>${eje}</sub>`, unidad: "", valor: r.lambda, dec: 3, tol: 0.01,
+        formula: `λ̄ = √(A·f<sub>y</sub> / N<sub>cr</sub>)`,
+        sustitucion: `√(${fmt(p.A / 100, 1)}·10² · ${m.fy} / ${fmt(r.Ncr, 1)}·10³) = ${fmt(r.lambda, 3)}`,
+        ref: "EN 1993-1-1 §6.3.1.2(1)",
+      }),
+      opc({
+        titulo: `Curva de pandeo eje ${eje}`, simbolo: `Curva ${eje}`, valor: r.curva, opciones: ["a0", "a", "b", "c", "d"],
+        formula: `h/b = ${fmt(p.h / p.b, 2)} ; t<sub>f</sub> = ${fmt(p.tf, 1)} mm ; ${m.grado}`,
+        sustitucion: `Curva ${r.curva} → α = ${r.alfa}`, ref: "EN 1993-1-1 Tablas 6.1 y 6.2",
+      }),
+      num({
+        titulo: `Coeficiente φ eje ${eje}`, simbolo: `φ<sub>${eje}</sub>`, unidad: "", valor: r.phi, dec: 3, tol: 0.01,
+        formula: "φ = 0,5·[1 + α·(λ̄ − 0,2) + λ̄²]",
+        sustitucion: `0,5·[1 + ${r.alfa}·(${fmt(r.lambda, 3)} − 0,2) + ${fmt(r.lambda, 3)}²] = ${fmt(r.phi, 3)}`,
+        ref: "EN 1993-1-1 §6.3.1.2(1)",
+      }),
+      num({
+        titulo: `Coeficiente de reducción eje ${eje}`, simbolo: `χ<sub>${eje}</sub>`, unidad: "", valor: r.chi, dec: 3, tol: 0.01,
+        formula: "χ = 1 / [φ + √(φ² − λ̄²)] ≤ 1",
+        sustitucion: `1 / [${fmt(r.phi, 3)} + √(${fmt(r.phi, 3)}² − ${fmt(r.lambda, 3)}²)] = ${fmt(r.chi, 3)}`,
+        ref: "EN 1993-1-1 §6.3.1.2(1)",
+      }),
+    ],
+  };
+}
+
+function pasosCompresion(p, m, Lcr_y, Lcr_z, NEd) {
+  const y = pasosPandeoEje(p, m, "y", Lcr_y, NEd);
+  const z = pasosPandeoEje(p, m, "z", Lcr_z, NEd);
+  const chi = Math.min(y.r.chi, z.r.chi);
+  const NbRd = (chi * p.A * m.fy) / ec3.GAMMA.M1 / 1e3;
+  return [
+    ...y.pasos,
+    ...z.pasos,
+    num({
+      titulo: "Resistencia a pandeo", simbolo: "N<sub>b,Rd</sub>", unidad: "kN", valor: NbRd, dec: 0,
+      formula: "N<sub>b,Rd</sub> = χ<sub>mín</sub>·A·f<sub>y</sub> / γ<sub>M1</sub>",
+      sustitucion: `${fmt(chi, 3)} · ${fmt(p.A / 100, 1)}·10² · ${m.fy} / 1,0 = ${fmt(NbRd, 0)} kN`,
+      ref: "EN 1993-1-1 §6.3.1.1(3)",
+    }),
+    num({
+      titulo: "Aprovechamiento", simbolo: "N<sub>Ed</sub>/N<sub>b,Rd</sub>", unidad: "", valor: NEd / NbRd, dec: 2,
+      formula: "N<sub>Ed</sub> / N<sub>b,Rd</sub> ≤ 1,0",
+      sustitucion: `${fmt(NEd, 0)} / ${fmt(NbRd, 0)} = ${fmt(NEd / NbRd, 2)} → ${NEd / NbRd <= 1 ? "CUMPLE" : "NO CUMPLE"}`,
+      ref: "EN 1993-1-1 §6.3.1.1(1)",
+    }),
+  ];
+}
+
+function pasosCargasViga(d, p) {
+  const pp = (p.masa * 9.81) / 1000;
+  const G = pp + d.gk_sup * d.separacion + (d.gk_lin || 0);
+  const Q = d.qk_sup * d.separacion;
+  const qEd = ec3.combELU(G, Q);
+  const { MEd, VEd } = ec3.vigaBiapoyadaUniforme(qEd, d.L);
+  return {
+    G, Q, qEd, MEd, VEd,
+    pasos: [
+      num({
+        titulo: "Peso propio de la viga", simbolo: "g<sub>pp</sub>", unidad: "kN/m", valor: pp, dec: 3, tol: 0.02,
+        formula: "g<sub>pp</sub> = masa · 9,81 / 1000", sustitucion: `${fmt(p.masa, 1)} · 9,81 / 1000 = ${fmt(pp, 3)} kN/m`,
+      }),
+      num({
+        titulo: "Carga permanente lineal", simbolo: "G<sub>k</sub>", unidad: "kN/m", valor: G, dec: 2,
+        formula: "G<sub>k</sub> = g<sub>pp</sub> + g<sub>k</sub>·s",
+        sustitucion: `${fmt(pp, 3)} + ${fmt(d.gk_sup, 2)}·${fmt(d.separacion, 2)} = ${fmt(G, 2)} kN/m`,
+      }),
+      num({
+        titulo: "Carga variable lineal", simbolo: "Q<sub>k</sub>", unidad: "kN/m", valor: Q, dec: 2,
+        formula: "Q<sub>k</sub> = q<sub>k</sub>·s", sustitucion: `${fmt(d.qk_sup, 2)}·${fmt(d.separacion, 2)} = ${fmt(Q, 2)} kN/m`,
+      }),
+      num({
+        titulo: "Combinación ELU", simbolo: "q<sub>Ed</sub>", unidad: "kN/m", valor: qEd, dec: 2,
+        formula: "q<sub>Ed</sub> = 1,35·G<sub>k</sub> + 1,50·Q<sub>k</sub>",
+        sustitucion: `1,35·${fmt(G, 2)} + 1,50·${fmt(Q, 2)} = ${fmt(qEd, 2)} kN/m`, ref: "EN 1990 §6.4.3.2, ec. 6.10",
+      }),
+      num({
+        titulo: "Momento máximo", simbolo: "M<sub>y,Ed</sub>", unidad: "kNm", valor: MEd, dec: 2,
+        formula: "M<sub>Ed</sub> = q<sub>Ed</sub>·L² / 8", sustitucion: `${fmt(qEd, 2)}·${fmt(d.L, 2)}² / 8 = ${fmt(MEd, 2)} kNm`,
+      }),
+      num({
+        titulo: "Cortante máximo", simbolo: "V<sub>z,Ed</sub>", unidad: "kN", valor: VEd, dec: 2,
+        formula: "V<sub>Ed</sub> = q<sub>Ed</sub>·L / 2", sustitucion: `${fmt(qEd, 2)}·${fmt(d.L, 2)} / 2 = ${fmt(VEd, 2)} kN`,
+      }),
+    ],
+  };
+}
+
+function pasosFlexionCortante(p, m, clase, MEd, VEd) {
+  const { W, McRd } = ec3.McRd(p, m, clase);
+  const v = ec3.VplRd(p, m);
+  const plast = clase <= 2;
+  return {
+    McRd,
+    pasos: [
+      num({
+        titulo: "Resistencia a flexión", simbolo: "M<sub>c,Rd</sub>", unidad: "kNm", valor: McRd, dec: 2,
+        formula: `M<sub>c,Rd</sub> = W<sub>${plast ? "pl" : "el"},y</sub>·f<sub>y</sub> / γ<sub>M0</sub>`,
+        sustitucion: `${fmt(W / 1e3, 1)}·10³ · ${m.fy} / 1,0 = ${fmt(McRd, 2)} kNm`, ref: "EN 1993-1-1 §6.2.5",
+      }),
+      num({
+        titulo: "Aprovechamiento a flexión", simbolo: "M<sub>Ed</sub>/M<sub>c,Rd</sub>", unidad: "", valor: Math.abs(MEd) / McRd, dec: 3,
+        formula: "M<sub>Ed</sub> / M<sub>c,Rd</sub> ≤ 1", sustitucion: `${fmt(Math.abs(MEd), 2)} / ${fmt(McRd, 2)} = ${fmt(Math.abs(MEd) / McRd, 3)}`,
+      }),
+      num({
+        titulo: "Área a cortante", simbolo: "A<sub>v,z</sub>", unidad: "mm²", valor: v.Av, dec: 0,
+        formula: "A<sub>v</sub> = A − 2·b·t<sub>f</sub> + (t<sub>w</sub> + 2r)·t<sub>f</sub> ≥ η·h<sub>w</sub>·t<sub>w</sub>",
+        sustitucion: `${fmt(p.A, 0)} − 2·${p.b}·${fmt(p.tf, 1)} + (${fmt(p.tw, 1)} + 2·${p.r})·${fmt(p.tf, 1)} = ${fmt(v.Av, 0)} mm²`,
+        ref: "EN 1993-1-1 §6.2.6(3)",
+      }),
+      num({
+        titulo: "Resistencia plástica a cortante", simbolo: "V<sub>pl,z,Rd</sub>", unidad: "kN", valor: v.VplRd, dec: 1,
+        formula: "V<sub>pl,Rd</sub> = A<sub>v</sub>·(f<sub>y</sub>/√3) / γ<sub>M0</sub>",
+        sustitucion: `${fmt(v.Av, 0)}·(${m.fy}/√3) / 1,0 = ${fmt(v.VplRd, 1)} kN`, ref: "EN 1993-1-1 §6.2.6(2)",
+      }),
+      num({
+        titulo: "Aprovechamiento a cortante", simbolo: "V<sub>Ed</sub>/V<sub>pl,Rd</sub>", unidad: "", valor: Math.abs(VEd) / v.VplRd, dec: 3,
+        formula: "V<sub>Ed</sub> / V<sub>pl,Rd</sub> ≤ 1",
+        sustitucion: `${fmt(Math.abs(VEd), 2)} / ${fmt(v.VplRd, 1)} = ${fmt(Math.abs(VEd) / v.VplRd, 3)}`,
+        nota: `Abolladura por cortante: h<sub>w</sub>/t<sub>w</sub> = ${fmt(v.hw_tw, 1)} ${v.requiereAbolladura ? ">" : "≤"} 72ε/η = ${fmt(v.limite, 1)} → ${v.requiereAbolladura ? "hay que comprobarla (EN 1993-1-5)" : "no es necesario comprobarla"}`,
+        ref: "EN 1993-1-1 §6.2.6(6)",
+      }),
+    ],
+  };
+}
+
+function pasoFlecha(p, q, L, titulo, limite) {
+  const w = ec3.flechaUniforme(q, L * 1000, p.Iy);
+  return num({
+    titulo, simbolo: "w", unidad: "mm", valor: w, dec: 1,
+    formula: "w = 5·q·L⁴ / (384·E·I<sub>y</sub>)",
+    sustitucion: `5·${fmt(q, 2)}·${fmt(L * 1000, 0)}⁴ / (384·210000·${fmt(p.Iy / 1e4, 0)}·10⁴) = ${fmt(w, 1)} mm = L/${fmt((L * 1000) / w, 0)}`,
+    nota: limite ? `Límite orientativo L/${limite} = ${fmt((L * 1000) / limite, 1)} mm` : undefined,
+    ref: "EN 1990 §A1.4.3",
+  });
+}
+
+// ---------- Tipos de ejercicio ----------
+export const TIPOS = {
+  pilar_compresion: {
+    nombre: "Pilar a compresión centrada",
+    campos: [
+      { k: "perfil", t: "perfil", n: "Perfil" },
+      { k: "acero", t: "acero", n: "Acero" },
+      { k: "L", t: "num", n: "Longitud del pilar", u: "m" },
+      { k: "beta_y", t: "num", n: "β eje y (Lcr,y = β·L)", u: "" },
+      { k: "Lcr_z", t: "num", n: "Lcr eje z (distancia entre arriostramientos)", u: "m" },
+      { k: "NEd", t: "num", n: "Axil de cálculo NEd", u: "kN" },
+    ],
+    pasos(d) {
+      const p = perfil(d.perfil);
+      const m = ec3.acero(d.acero, p.tf);
+      const cl = pasosClasificacion(p, m, "compresion");
+      return [
+        ...pasosMaterial(p, m),
+        ...cl.pasos,
+        ...pasosCompresion(p, m, d.beta_y * d.L * 1000, d.Lcr_z * 1000, d.NEd),
+      ];
+    },
+  },
+
+  pilar_portico: {
+    nombre: "Pilar de pórtico: longitud de pandeo (SN008) y compresión",
+    campos: [
+      { k: "perfil", t: "perfil", n: "Perfil del pilar" },
+      { k: "acero", t: "acero", n: "Acero" },
+      { k: "L", t: "num", n: "Altura del pilar", u: "m" },
+      { k: "L_sup", t: "num", n: "Altura del pilar superior", u: "m" },
+      { k: "perfil_sup", t: "perfil", n: "Perfil del pilar superior" },
+      { k: "L_inf", t: "num", n: "Altura del pilar inferior", u: "m" },
+      { k: "perfil_inf", t: "perfil", n: "Perfil del pilar inferior" },
+      { k: "viga_sup", t: "perfil", n: "Vigas en cabeza (dos, una a cada lado)" },
+      { k: "viga_inf", t: "perfil", n: "Vigas en pie (dos, una a cada lado)" },
+      { k: "Lv", t: "num", n: "Luz de las vigas", u: "m" },
+      { k: "traslacional", t: "bool", n: "Pórtico traslacional" },
+      { k: "NEd", t: "num", n: "Axil de cálculo NEd", u: "kN" },
+    ],
+    pasos(d) {
+      const p = perfil(d.perfil);
+      const m = ec3.acero(d.acero, p.tf);
+      const I = (n) => perfil(n).Iy / 1e4; // cm⁴
+      const coef = d.traslacional ? 1.5 : 0.5;
+      const kc = I(d.perfil) / (d.L * 100);
+      const k1 = I(d.perfil_sup) / (d.L_sup * 100);
+      const k2 = I(d.perfil_inf) / (d.L_inf * 100);
+      const kv1 = (coef * I(d.viga_sup)) / (d.Lv * 100);
+      const kv2 = (coef * I(d.viga_inf)) / (d.Lv * 100);
+      const eta1 = (kc + k1) / (kc + k1 + 2 * kv1);
+      const eta2 = (kc + k2) / (kc + k2 + 2 * kv2);
+      const f = ec3.factorLongitudPandeo(eta1, eta2, d.traslacional);
+      const Lcr = f * d.L * 1000;
+      const formulaF = d.traslacional
+        ? "L<sub>cr</sub>/L = √{[1 − 0,2(η₁+η₂) − 0,12η₁η₂] / [1 − 0,8(η₁+η₂) + 0,6η₁η₂]}"
+        : "L<sub>cr</sub>/L = 0,5 + 0,14(η₁+η₂) + 0,055(η₁+η₂)²";
+      const cl = pasosClasificacion(p, m, "compresion");
+      const ej = pasosPandeoEje(p, m, "y", Lcr, d.NEd);
+      const NbRd = (ej.r.chi * p.A * m.fy) / 1e3;
+      return [
+        ...pasosMaterial(p, m),
+        num({
+          titulo: "Factor de distribución en cabeza", simbolo: "η₁", unidad: "", valor: eta1, dec: 3, tol: 0.01,
+          formula: `η₁ = (K<sub>c</sub> + K₁) / (K<sub>c</sub> + K₁ + K₁₁ + K₁₂) ; K<sub>viga</sub> = ${fmt(coef, 1)}·I/L`,
+          sustitucion: `(${fmt(kc, 2)} + ${fmt(k1, 2)}) / (${fmt(kc, 2)} + ${fmt(k1, 2)} + 2·${fmt(kv1, 2)}) = ${fmt(eta1, 3)}`,
+          ref: "SN008", nota: d.traslacional ? "Traslacional: vigas en curvatura doble (1,5·I/L)" : "Intraslacional: vigas en curvatura simple (0,5·I/L)",
+        }),
+        num({
+          titulo: "Factor de distribución en pie", simbolo: "η₂", unidad: "", valor: eta2, dec: 3, tol: 0.01,
+          formula: "η₂ = (K<sub>c</sub> + K₂) / (K<sub>c</sub> + K₂ + K₂₁ + K₂₂)",
+          sustitucion: `(${fmt(kc, 2)} + ${fmt(k2, 2)}) / (${fmt(kc, 2)} + ${fmt(k2, 2)} + 2·${fmt(kv2, 2)}) = ${fmt(eta2, 3)}`,
+          ref: "SN008",
+        }),
+        num({
+          titulo: "Factor de longitud de pandeo", simbolo: "L<sub>cr</sub>/L", unidad: "", valor: f, dec: 3, tol: 0.01,
+          formula: formulaF, sustitucion: `= ${fmt(f, 3)} → L<sub>cr</sub> = ${fmt(f, 3)}·${fmt(d.L * 1000, 0)} = ${fmt(Lcr, 0)} mm`,
+          ref: d.traslacional ? "SN008 Figura 2.2" : "SN008 Figura 2.1",
+        }),
+        ...cl.pasos,
+        ...ej.pasos,
+        num({
+          titulo: "Resistencia a pandeo (eje y)", simbolo: "N<sub>b,y,Rd</sub>", unidad: "kN", valor: NbRd, dec: 0,
+          formula: "N<sub>b,Rd</sub> = χ·A·f<sub>y</sub> / γ<sub>M1</sub>",
+          sustitucion: `${fmt(ej.r.chi, 3)}·${fmt(p.A / 100, 1)}·10²·${m.fy} / 1,0 = ${fmt(NbRd, 0)} kN`, ref: "EN 1993-1-1 §6.3.1.1",
+        }),
+        num({
+          titulo: "Aprovechamiento", simbolo: "N<sub>Ed</sub>/N<sub>b,Rd</sub>", unidad: "", valor: d.NEd / NbRd, dec: 3,
+          formula: "N<sub>Ed</sub> / N<sub>b,Rd</sub> ≤ 1",
+          sustitucion: `${fmt(d.NEd, 0)} / ${fmt(NbRd, 0)} = ${fmt(d.NEd / NbRd, 3)} → ${d.NEd <= NbRd ? "CUMPLE" : "NO CUMPLE"}`,
+          nota: "Solo pandeo en el plano del pórtico (eje y), como en el ejemplo de referencia.",
+        }),
+      ];
+    },
+  },
+
+  viga_lateral: {
+    nombre: "Viga biapoyada sin arriostrar: flexión, pandeo lateral, cortante y flecha",
+    campos: [
+      { k: "perfil", t: "perfil", n: "Perfil" },
+      { k: "acero", t: "acero", n: "Acero" },
+      { k: "L", t: "num", n: "Luz", u: "m" },
+      { k: "separacion", t: "num", n: "Separación entre vigas", u: "m" },
+      { k: "gk_sup", t: "num", n: "Carga permanente superficial", u: "kN/m²" },
+      { k: "qk_sup", t: "num", n: "Sobrecarga de uso", u: "kN/m²" },
+      { k: "carga_en_ala_sup", t: "bool", n: "Carga aplicada en el ala superior (desestabilizante)" },
+    ],
+    pasos(d) {
+      const p = perfil(d.perfil);
+      const m = ec3.acero(d.acero, p.tf);
+      const c = pasosCargasViga(d, p);
+      const cl = pasosClasificacion(p, m);
+      const fc = pasosFlexionCortante(p, m, cl.cl.clase, c.MEd, c.VEd);
+      const C = ec3.C_CARGA.uniforme;
+      const zg = d.carga_en_ala_sup ? p.h / 2 : 0;
+      const mcr = ec3.Mcr(p, d.L * 1000, { C1: C.C1, C2: C.C2, zg });
+      const lt = ec3.pandeoLateral(p, m, cl.cl.clase, mcr.Mcr, { metodo: "laminados", kc: C.kc });
+      const [flexion, aprovFlex, ...cortante] = fc.pasos;
+      return [
+        ...pasosMaterial(p, m),
+        ...c.pasos,
+        ...cl.pasos,
+        flexion, aprovFlex,
+        num({
+          titulo: "Carga crítica de Euler (eje z)", simbolo: "π²EI<sub>z</sub>/L²", unidad: "kN", valor: mcr.Pz, dec: 2,
+          formula: "π²·E·I<sub>z</sub> / (k·L)²", sustitucion: `π²·210000·${fmt(p.Iz / 1e4, 1)}·10⁴ / ${fmt(d.L * 1000, 0)}² = ${fmt(mcr.Pz, 2)} kN`,
+          ref: "SN003",
+        }),
+        num({
+          titulo: "Momento crítico de pandeo lateral", simbolo: "M<sub>cr</sub>", unidad: "kNm", valor: mcr.Mcr, dec: 1, tol: 0.015,
+          formula: "M<sub>cr</sub> = C₁·(π²EI<sub>z</sub>/L²)·{√[I<sub>w</sub>/I<sub>z</sub> + L²GI<sub>t</sub>/(π²EI<sub>z</sub>) + (C₂z<sub>g</sub>)²] − C₂z<sub>g</sub>}",
+          sustitucion: `C₁ = ${C.C1}, C₂ = ${C.C2}, z<sub>g</sub> = ${fmt(zg, 0)} mm, I<sub>t</sub> = ${fmt(p.It / 1e4, 2)} cm⁴, I<sub>w</sub> = ${fmt(p.Iw / 1e6, 0)} cm⁶ → M<sub>cr</sub> = ${fmt(mcr.Mcr, 1)} kNm`,
+          ref: "SN003",
+        }),
+        num({
+          titulo: "Esbeltez a pandeo lateral", simbolo: "λ̄<sub>LT</sub>", unidad: "", valor: lt.lambda, dec: 3, tol: 0.01,
+          formula: "λ̄<sub>LT</sub> = √(W<sub>y</sub>·f<sub>y</sub> / M<sub>cr</sub>)",
+          sustitucion: `√(${fmt(lt.W / 1e3, 1)}·10³·${m.fy} / ${fmt(mcr.Mcr, 1)}·10⁶) = ${fmt(lt.lambda, 3)}`, ref: "EN 1993-1-1 §6.3.2.2",
+        }),
+        opc({
+          titulo: "Curva de pandeo lateral (perfiles laminados)", simbolo: "Curva LT", valor: lt.curva, opciones: ["a", "b", "c", "d"],
+          formula: `h/b = ${fmt(p.h / p.b, 2)} ${p.h / p.b <= 2 ? "≤" : ">"} 2`, sustitucion: `Curva ${lt.curva} → α<sub>LT</sub> = ${lt.alfa}`,
+          ref: "EN 1993-1-1 Tablas 6.3 y 6.5",
+        }),
+        num({
+          titulo: "Coeficiente φLT", simbolo: "φ<sub>LT</sub>", unidad: "", valor: lt.phi, dec: 3, tol: 0.01,
+          formula: "φ<sub>LT</sub> = 0,5·[1 + α<sub>LT</sub>(λ̄<sub>LT</sub> − 0,4) + 0,75·λ̄<sub>LT</sub>²]",
+          sustitucion: `0,5·[1 + ${lt.alfa}·(${fmt(lt.lambda, 3)} − 0,4) + 0,75·${fmt(lt.lambda, 3)}²] = ${fmt(lt.phi, 3)}`,
+          ref: "EN 1993-1-1 §6.3.2.3(1)",
+        }),
+        num({
+          titulo: "Coeficiente de reducción χLT", simbolo: "χ<sub>LT</sub>", unidad: "", valor: lt.chi, dec: 3, tol: 0.01,
+          formula: "χ<sub>LT</sub> = 1 / [φ<sub>LT</sub> + √(φ<sub>LT</sub>² − 0,75·λ̄<sub>LT</sub>²)] ≤ mín(1 ; 1/λ̄<sub>LT</sub>²)",
+          sustitucion: `= ${fmt(lt.chi, 3)}`, ref: "EN 1993-1-1 §6.3.2.3(1)",
+        }),
+        num({
+          titulo: "Factor f de distribución de momentos", simbolo: "f", unidad: "", valor: lt.f, dec: 3, tol: 0.005,
+          formula: "f = 1 − 0,5·(1 − k<sub>c</sub>)·[1 − 2·(λ̄<sub>LT</sub> − 0,8)²] ≤ 1",
+          sustitucion: `k<sub>c</sub> = ${C.kc} → f = ${fmt(lt.f, 3)} ; χ<sub>LT,mod</sub> = ${fmt(lt.chi, 3)} / ${fmt(lt.f, 3)} = ${fmt(lt.chiMod, 3)}`,
+          ref: "EN 1993-1-1 §6.3.2.3(2) y Tabla 6.6",
+        }),
+        num({
+          titulo: "Resistencia a pandeo lateral", simbolo: "M<sub>b,Rd</sub>", unidad: "kNm", valor: lt.MbRd, dec: 2, tol: 0.015,
+          formula: "M<sub>b,Rd</sub> = χ<sub>LT,mod</sub>·W<sub>y</sub>·f<sub>y</sub> / γ<sub>M1</sub>",
+          sustitucion: `${fmt(lt.chiMod, 3)}·${fmt(lt.W / 1e3, 1)}·10³·${m.fy} / 1,0 = ${fmt(lt.MbRd, 2)} kNm`, ref: "EN 1993-1-1 §6.3.2.1",
+        }),
+        num({
+          titulo: "Aprovechamiento a pandeo lateral", simbolo: "M<sub>Ed</sub>/M<sub>b,Rd</sub>", unidad: "", valor: c.MEd / lt.MbRd, dec: 3, tol: 0.015,
+          formula: "M<sub>Ed</sub> / M<sub>b,Rd</sub> ≤ 1",
+          sustitucion: `${fmt(c.MEd, 2)} / ${fmt(lt.MbRd, 2)} = ${fmt(c.MEd / lt.MbRd, 3)} → ${c.MEd <= lt.MbRd ? "CUMPLE" : "NO CUMPLE"}`,
+        }),
+        ...cortante,
+        pasoFlecha(p, c.G + c.Q, d.L, "Flecha característica G + Q", 300),
+      ];
+    },
+  },
+
+  viga_arriostrada: {
+    nombre: "Viga de cubierta con arriostramientos laterales (§6.3.2.4)",
+    campos: [
+      { k: "perfil", t: "perfil", n: "Perfil" },
+      { k: "acero", t: "acero", n: "Acero" },
+      { k: "L", t: "num", n: "Luz", u: "m" },
+      { k: "separacion", t: "num", n: "Separación entre vigas (ancho tributario)", u: "m" },
+      { k: "gk_sup", t: "num", n: "Peso de la cubierta", u: "kN/m²" },
+      { k: "qk_sup", t: "num", n: "Nieve", u: "kN/m²" },
+      { k: "wk_sup", t: "num", n: "Viento (succión, negativo)", u: "kN/m²" },
+      { k: "Lc_sup", t: "num", n: "Separación de correas (ala superior)", u: "m" },
+      { k: "Lc_inf", t: "num", n: "Separación de tornapuntas (ala inferior)", u: "m" },
+      { k: "contraflecha", t: "num", n: "Contraflecha", u: "mm" },
+    ],
+    pasos(d) {
+      const p = perfil(d.perfil);
+      const m = ec3.acero(d.acero, p.tf);
+      const c = pasosCargasViga(d, p);
+      const Qw = d.wk_sup * d.separacion;
+      const q2 = ec3.combELU(c.G, Qw, { gG: 1.0 });
+      const M2 = (q2 * d.L * d.L) / 8;
+      const cl = pasosClasificacion(p, m);
+      const fc = pasosFlexionCortante(p, m, cl.cl.clase, c.MEd, c.VEd);
+      const a1 = ec3.alaEquivalente(p, m, d.Lc_sup * 1000, c.MEd, fc.McRd);
+      const a2 = ec3.alaEquivalente(p, m, d.Lc_inf * 1000, M2, fc.McRd);
+      const [flexion, aprovFlex, ...cortante] = fc.pasos;
+      const wtot = ec3.flechaUniforme(c.G + c.Q, d.L * 1000, p.Iy);
+      return [
+        ...pasosMaterial(p, m),
+        ...c.pasos,
+        num({
+          titulo: "Combinación 2 (viento de succión)", simbolo: "q<sub>Ed,2</sub>", unidad: "kN/m", valor: q2, dec: 2,
+          formula: "q<sub>Ed,2</sub> = 1,00·G<sub>k</sub> + 1,50·W<sub>k</sub>",
+          sustitucion: `1,00·${fmt(c.G, 2)} + 1,50·(${fmt(Qw, 2)}) = ${fmt(q2, 2)} kN/m → M<sub>Ed,2</sub> = ${fmt(M2, 2)} kNm`,
+          ref: "EN 1990 §6.4.3.2", nota: "Con succión el ala inferior queda comprimida.",
+        }),
+        ...cl.pasos,
+        flexion, aprovFlex,
+        num({
+          titulo: "Radio de giro del ala comprimida equivalente", simbolo: "i<sub>f,z</sub>", unidad: "mm", valor: a1.ifz, dec: 1,
+          formula: "i<sub>f,z</sub> = √(I<sub>f,z</sub> / A<sub>f,z</sub>) (ala + 1/3 del alma comprimida)",
+          sustitucion: `I<sub>f,z</sub> = ${fmt(a1.Ifz / 1e4, 2)} cm⁴ ; A<sub>f,z</sub> = ${fmt(a1.Afz / 100, 2)} cm² → i<sub>f,z</sub> = ${fmt(a1.ifz / 10, 2)} cm`,
+          ref: "EN 1993-1-1 §6.3.2.4(1)B",
+        }),
+        num({
+          titulo: "Esbeltez del ala equivalente (comb. 1)", simbolo: "λ̄<sub>f</sub>", unidad: "", valor: a1.lambdaF, dec: 3, tol: 0.01,
+          formula: "λ̄<sub>f</sub> = k<sub>c</sub>·L<sub>c</sub> / (i<sub>f,z</sub>·λ₁) ; λ₁ = 93,9ε",
+          sustitucion: `1·${fmt(d.Lc_sup * 1000, 0)} / (${fmt(a1.ifz, 1)}·${fmt(a1.lambda1, 1)}) = ${fmt(a1.lambdaF, 3)}`,
+          ref: "EN 1993-1-1 §6.3.2.4",
+        }),
+        num({
+          titulo: "Límite (comb. 1)", simbolo: "λ̄<sub>c0</sub>·M<sub>c,Rd</sub>/M<sub>Ed</sub>", unidad: "", valor: a1.limite, dec: 3, tol: 0.01,
+          formula: "λ̄<sub>c0</sub> = λ̄<sub>LT,0</sub> + 0,1 = 0,50",
+          sustitucion: `0,50·${fmt(fc.McRd, 2)} / ${fmt(c.MEd, 2)} = ${fmt(a1.limite, 3)} → ${a1.cumple ? "CUMPLE (no hay pandeo lateral)" : "NO CUMPLE"}`,
+        }),
+        num({
+          titulo: "Esbeltez del ala equivalente (comb. 2, ala inferior)", simbolo: "λ̄<sub>f,2</sub>", unidad: "", valor: a2.lambdaF, dec: 3, tol: 0.01,
+          formula: "λ̄<sub>f</sub> = k<sub>c</sub>·L<sub>c</sub> / (i<sub>f,z</sub>·λ₁)",
+          sustitucion: `1·${fmt(d.Lc_inf * 1000, 0)} / (${fmt(a2.ifz, 1)}·${fmt(a2.lambda1, 1)}) = ${fmt(a2.lambdaF, 3)}`,
+        }),
+        num({
+          titulo: "Límite (comb. 2)", simbolo: "λ̄<sub>c0</sub>·M<sub>c,Rd</sub>/|M<sub>Ed,2</sub>|", unidad: "", valor: a2.limite, dec: 3, tol: 0.01,
+          formula: "λ̄<sub>c0</sub>·M<sub>c,Rd</sub> / |M<sub>Ed,2</sub>|",
+          sustitucion: `0,50·${fmt(fc.McRd, 2)} / ${fmt(Math.abs(M2), 2)} = ${fmt(a2.limite, 3)} → ${a2.cumple ? "CUMPLE" : "NO CUMPLE"}`,
+        }),
+        ...cortante,
+        pasoFlecha(p, c.G + c.Q, d.L, "Flecha característica G + Q (sin contraflecha)"),
+        info({
+          titulo: "Flecha descontando la contraflecha", simbolo: "w<sub>máx</sub>", unidad: "mm", valor: wtot - d.contraflecha, dec: 1,
+          formula: "w<sub>máx</sub> = w<sub>tot</sub> − w<sub>c</sub>",
+          sustitucion: `${fmt(wtot, 1)} − ${fmt(d.contraflecha, 0)} = ${fmt(wtot - d.contraflecha, 1)} mm = L/${fmt((d.L * 1000) / (wtot - d.contraflecha), 0)}`,
+        }),
+        pasoFlecha(p, c.Q, d.L, "Flecha por nieve"),
+      ];
+    },
+  },
+};
+
+export function generarPasos(ej) {
+  const t = TIPOS[ej.tipo];
+  if (!t) throw new Error(`Tipo de ejercicio desconocido: ${ej.tipo}`);
+  return t.pasos(ej.datos);
+}
+
+// ---------- Correas ----------
+TIPOS.correa = {
+  nombre: "Correa biapoyada con chapa grecada: nieve y succión de viento",
+  campos: [
+    { k: "perfil", t: "perfil", n: "Perfil de la correa" },
+    { k: "acero", t: "acero", n: "Acero" },
+    { k: "L", t: "num", n: "Luz de la correa", u: "m" },
+    { k: "s", t: "num", n: "Separación entre correas", u: "m" },
+    { k: "gk_sup", t: "num", n: "Peso de la cubierta", u: "kN/m²" },
+    { k: "nieve", t: "num", n: "Nieve", u: "kN/m²" },
+    { k: "viento", t: "num", n: "Viento de succión (valor positivo)", u: "kN/m²" },
+    { k: "t_chapa", t: "num", n: "Espesor de la chapa", u: "mm" },
+    { k: "h_chapa", t: "num", n: "Altura de la greca", u: "mm" },
+  ],
+  pasos(d) {
+    const p = perfil(d.perfil);
+    const m = ec3.acero(d.acero, p.tf);
+    const L = d.L * 1000;
+    const ch = ec3.rigidezChapa(p, L, { t: d.t_chapa, hw: d.h_chapa, s: d.s * 1000 });
+    const g1 = (p.masa * 9.81) / 1000, G = g1 + d.gk_sup * d.s, Qs = d.nieve * d.s, Qw = d.viento * d.s;
+    const q1 = ec3.combELU(G, Qs), q2 = 1.0 * G - 1.5 * Qw;
+    const M1 = (q1 * d.L ** 2) / 8, M2 = (q2 * d.L ** 2) / 8, V1 = (q1 * d.L) / 2;
+    const cl = pasosClasificacion(p, m);
+    const { McRd } = ec3.McRd(p, m, cl.cl.clase);
+    const Mcr = ec3.McrArriostradoTraccion(p, L, p.h / 2);
+    const lt = ec3.pandeoLateral(p, m, cl.cl.clase, Mcr, { metodo: "laminados", kc: 1 });
+    const fc = pasosFlexionCortante(p, m, cl.cl.clase, M1, V1);
+    const [flex, aprov, ...cortante] = fc.pasos;
+    return [
+      ...pasosMaterial(p, m),
+      num({
+        titulo: "Rigidez a cortante de la chapa", simbolo: "S", unidad: "kNm/m", valor: ch.S, dec: 0, tol: 0.01,
+        formula: "S = 1000·√t³·(50 + 10·∛b<sub>roof</sub>)·s / h<sub>w</sub>",
+        sustitucion: `1000·√${fmt(d.t_chapa, 2)}³·(50 + 10·∛${fmt(L, 0)})·${fmt(d.s * 1000, 0)}/${fmt(d.h_chapa, 0)}·10⁻³ = ${fmt(ch.S, 0)} kNm/m`,
+        ref: "EN 1993-1-3 §10.1.1(10)", nota: "b<sub>roof</sub> se toma igual a la luz de la correa (mm).",
+      }),
+      num({
+        titulo: "Rigidez mínima para arriostrar la correa", simbolo: "S<sub>mín</sub>", unidad: "kNm/m", valor: ch.Smin, dec: 0, tol: 0.01,
+        formula: "S<sub>mín</sub> = (π²EI<sub>w</sub>/L² + GI<sub>t</sub> + π²EI<sub>z</sub>(h/2)²/L²)·70/h²",
+        sustitucion: `(${fmt(ch.a1, 4)} + ${fmt(ch.a2, 3)} + ${fmt(ch.a3, 4)})·70/${fmt(p.h / 1000, 3)}² = ${fmt(ch.Smin, 0)} kNm/m → ${ch.cumple ? "S ≥ S<sub>mín</sub>: la chapa arriostra la correa. CUMPLE" : "S < S<sub>mín</sub>: la chapa no basta. NO CUMPLE"}`,
+        ref: "EN 1993-1-1 §BB.2.1 ; EN 1993-1-3 §10.1.1(6)",
+      }),
+      num({ titulo: "Carga permanente", simbolo: "G", unidad: "kN/m", valor: G, dec: 3, tol: 0.01,
+        formula: "G = g<sub>pp</sub> + g<sub>cub</sub>·s", sustitucion: `${fmt(g1, 3)} + ${fmt(d.gk_sup, 3)}·${fmt(d.s, 2)} = ${fmt(G, 3)} kN/m` }),
+      num({ titulo: "Nieve por metro", simbolo: "Q<sub>S</sub>", unidad: "kN/m", valor: Qs, dec: 3,
+        formula: "Q<sub>S</sub> = s<sub>k</sub>·s", sustitucion: `${fmt(d.nieve, 3)}·${fmt(d.s, 2)} = ${fmt(Qs, 3)} kN/m` }),
+      num({ titulo: "Viento por metro (elevación)", simbolo: "Q<sub>W</sub>", unidad: "kN/m", valor: Qw, dec: 3,
+        formula: "Q<sub>W</sub> = w<sub>k</sub>·s", sustitucion: `${fmt(d.viento, 3)}·${fmt(d.s, 2)} = ${fmt(Qw, 3)} kN/m` }),
+      num({ titulo: "Combinación ELU con nieve", simbolo: "q<sub>Ed,1</sub>", unidad: "kN/m", valor: q1, dec: 2,
+        formula: "1,35·G + 1,50·Q<sub>S</sub>", sustitucion: `1,35·${fmt(G, 3)} + 1,50·${fmt(Qs, 3)} = ${fmt(q1, 2)} kN/m`, ref: "EN 1990 §6.4.3.2" }),
+      num({ titulo: "Combinación ELU con succión", simbolo: "q<sub>Ed,2</sub>", unidad: "kN/m", valor: q2, dec: 2,
+        formula: "1,00·G − 1,50·Q<sub>W</sub>", sustitucion: `1,00·${fmt(G, 3)} − 1,50·${fmt(Qw, 3)} = ${fmt(q2, 2)} kN/m`, ref: "EN 1990 §6.4.3.2" }),
+      num({ titulo: "Momento positivo (nieve)", simbolo: "M<sub>Ed,1</sub>", unidad: "kNm", valor: M1, dec: 2,
+        formula: "q<sub>Ed,1</sub>·L²/8", sustitucion: `${fmt(q1, 2)}·${fmt(d.L, 2)}²/8 = ${fmt(M1, 2)} kNm` }),
+      num({ titulo: "Momento negativo (succión)", simbolo: "M<sub>Ed,2</sub>", unidad: "kNm", valor: M2, dec: 2,
+        formula: "q<sub>Ed,2</sub>·L²/8", sustitucion: `${fmt(q2, 2)}·${fmt(d.L, 2)}²/8 = ${fmt(M2, 2)} kNm`,
+        nota: "Con succión el ala inferior, que no tiene chapa, queda comprimida." }),
+      ...cl.pasos,
+      flex,
+      num({ titulo: "Aprovechamiento con nieve (ala superior arriostrada)", simbolo: "M<sub>Ed,1</sub>/M<sub>c,Rd</sub>", unidad: "", valor: M1 / McRd, dec: 3,
+        formula: "M<sub>Ed,1</sub>/M<sub>c,Rd</sub> ≤ 1", sustitucion: `${fmt(M1, 2)}/${fmt(McRd, 2)} = ${fmt(M1 / McRd, 3)} → ${M1 <= McRd ? "CUMPLE" : "NO CUMPLE"}`,
+        nota: "No hay pandeo lateral: el ala comprimida está sujeta por la chapa." }),
+      num({
+        titulo: "Momento crítico con el ala traccionada arriostrada", simbolo: "M<sub>cr</sub>", unidad: "kNm", valor: Mcr, dec: 2, tol: 0.02,
+        formula: "Arriostramiento continuo a a = h/2 sobre el centro de cortante. Para momento constante: M<sub>cr</sub> = (π²EI<sub>z</sub>a²/L² + π²EI<sub>w</sub>/L² + GI<sub>t</sub>) / 2a",
+        sustitucion: `Con ley parabólica (método energético) → M<sub>cr</sub> = ${fmt(Mcr, 2)} kNm`,
+        ref: "SN011 ; EN 1993-1-1 Anexo BB", nota: "El ejemplo SX021 da 27,20 kNm con el programa LTBeam. Aquí se acepta un 2 % de diferencia.",
+      }),
+      num({ titulo: "Esbeltez a pandeo lateral", simbolo: "λ̄<sub>LT</sub>", unidad: "", valor: lt.lambda, dec: 3, tol: 0.01,
+        formula: "√(W<sub>pl,y</sub>·f<sub>y</sub>/M<sub>cr</sub>)", sustitucion: `√(${fmt(p.Wply / 1e3, 1)}·10³·${m.fy}/${fmt(Mcr, 2)}·10⁶) = ${fmt(lt.lambda, 3)}`, ref: "EN 1993-1-1 §6.3.2.2" }),
+      opc({ titulo: "Curva de pandeo lateral", simbolo: "Curva LT", valor: lt.curva, opciones: ["a", "b", "c", "d"],
+        formula: `h/b = ${fmt(p.h / p.b, 2)} ${p.h / p.b <= 2 ? "≤" : ">"} 2 (perfiles laminados)`, sustitucion: `Curva ${lt.curva} → α<sub>LT</sub> = ${lt.alfa}`, ref: "EN 1993-1-1 Tabla 6.5" }),
+      num({ titulo: "Coeficiente φLT", simbolo: "φ<sub>LT</sub>", unidad: "", valor: lt.phi, dec: 3, tol: 0.01,
+        formula: "0,5·[1 + α<sub>LT</sub>(λ̄<sub>LT</sub> − 0,4) + 0,75·λ̄<sub>LT</sub>²]", sustitucion: `= ${fmt(lt.phi, 3)}`, ref: "EN 1993-1-1 §6.3.2.3" }),
+      num({ titulo: "Coeficiente χLT", simbolo: "χ<sub>LT</sub>", unidad: "", valor: lt.chi, dec: 3, tol: 0.01,
+        formula: "1/[φ<sub>LT</sub> + √(φ<sub>LT</sub>² − 0,75λ̄<sub>LT</sub>²)] ≤ mín(1; 1/λ̄<sub>LT</sub>²)", sustitucion: `= ${fmt(lt.chi, 3)}`, ref: "EN 1993-1-1 §6.3.2.3" }),
+      num({ titulo: "Resistencia a pandeo lateral", simbolo: "M<sub>b,Rd</sub>", unidad: "kNm", valor: lt.MbRd, dec: 2, tol: 0.015,
+        formula: "χ<sub>LT</sub>·W<sub>pl,y</sub>·f<sub>y</sub>/γ<sub>M1</sub>", sustitucion: `${fmt(lt.chi, 3)}·${fmt(p.Wply / 1e3, 1)}·10³·${m.fy} = ${fmt(lt.MbRd, 2)} kNm`, ref: "EN 1993-1-1 §6.3.2.1" }),
+      num({ titulo: "Aprovechamiento con succión", simbolo: "|M<sub>Ed,2</sub>|/M<sub>b,Rd</sub>", unidad: "", valor: Math.abs(M2) / lt.MbRd, dec: 3, tol: 0.015,
+        formula: "|M<sub>Ed,2</sub>|/M<sub>b,Rd</sub> ≤ 1", sustitucion: `${fmt(Math.abs(M2), 2)}/${fmt(lt.MbRd, 2)} = ${fmt(Math.abs(M2) / lt.MbRd, 3)} → ${Math.abs(M2) <= lt.MbRd ? "CUMPLE" : "NO CUMPLE"}` }),
+      ...cortante,
+      pasoFlecha(p, G, d.L, "Flecha por carga permanente"),
+      pasoFlecha(p, Qs, d.L, "Flecha por nieve"),
+      info({ titulo: "Flecha total G + nieve", simbolo: "w<sub>G+Q</sub>", unidad: "mm", valor: ec3.flechaUniforme(G + Qs, L, p.Iy), dec: 1,
+        formula: "w = w<sub>G</sub> + w<sub>Q</sub>", sustitucion: `= ${fmt(ec3.flechaUniforme(G + Qs, L, p.Iy), 1)} mm = L/${fmt(L / ec3.flechaUniforme(G + Qs, L, p.Iy), 0)}` }),
+    ];
+  },
+};
+
+// ---------- Acciones en cubierta (EN 1991-1-3 y 1-4) ----------
+TIPOS.cargas_cubierta = {
+  nombre: "Cargas de viento y nieve en una nave a dos aguas",
+  campos: [
+    { k: "vb0", t: "num", n: "Velocidad básica del viento vb,0", u: "m/s" },
+    { k: "categoria", t: "lista", n: "Categoría de terreno", op: ["0", "I", "II", "III", "IV"] },
+    { k: "h", t: "num", n: "Altura de cumbrera", u: "m" },
+    { k: "d", t: "num", n: "Luz de la nave", u: "m" },
+    { k: "b", t: "num", n: "Longitud de la nave", u: "m" },
+    { k: "alfa", t: "num", n: "Pendiente de la cubierta (5° a 45°)", u: "°" },
+    { k: "s", t: "num", n: "Separación entre pórticos", u: "m" },
+    { k: "cpi", t: "num", n: "Coeficiente de presión interior cpi", u: "" },
+    { k: "zona", t: "num", n: "Zona de nieve z (Anexo C)", u: "" },
+    { k: "A", t: "num", n: "Altitud", u: "m" },
+  ],
+  pasos(d) {
+    const v = ec1.presionViento({ vb0: d.vb0, categoria: d.categoria, z: d.h });
+    const par = ec1.cpeParedes(d.h, d.d);
+    const cub = ec1.cpeCubiertaDosAguas(d.alfa);
+    const e = Math.min(d.b, 2 * d.h);
+    const w = (cpe) => (cpe - d.cpi) * v.qp * d.s;
+    const sk = ec1.skAnexoC(d.zona, d.A);
+    const mu = ec1.mu1(d.alfa);
+    const sr = mu * sk;
+    const zonaW = (z, cpe) => num({
+      titulo: `Carga de viento por pórtico, zona ${z}`, simbolo: `w<sub>${z}</sub>`, unidad: "kN/m", valor: w(cpe), dec: 2,
+      formula: "w = (c<sub>pe</sub> − c<sub>pi</sub>)·q<sub>p</sub>·s",
+      sustitucion: `(${fmt(cpe, 2)} − ${fmt(d.cpi, 2)})·${fmt(v.qp, 3)}·${fmt(d.s, 2)} = ${fmt(w(cpe), 2)} kN/m ${w(cpe) < 0 ? "(succión)" : "(presión)"}`,
+      ref: "EN 1991-1-4 §5.2 y §7.2.9",
+    });
+    return [
+      num({ titulo: "Velocidad básica", simbolo: "v<sub>b</sub>", unidad: "m/s", valor: v.vb, dec: 1, tol: 0,
+        formula: "v<sub>b</sub> = c<sub>dir</sub>·c<sub>season</sub>·v<sub>b,0</sub> (c<sub>dir</sub> = c<sub>season</sub> = 1)", sustitucion: `= ${fmt(v.vb, 1)} m/s`, ref: "EN 1991-1-4 §4.2" }),
+      num({ titulo: "Presión de la velocidad básica", simbolo: "q<sub>b</sub>", unidad: "N/m²", valor: v.qb, dec: 1, tol: 0.005,
+        formula: "q<sub>b</sub> = ½·ρ·v<sub>b</sub>² (ρ = 1,25 kg/m³)", sustitucion: `½·1,25·${fmt(v.vb, 1)}² = ${fmt(v.qb, 1)} N/m²`, ref: "EN 1991-1-4 §4.5, ec. 4.10" }),
+      num({ titulo: "Factor de terreno", simbolo: "k<sub>r</sub>", unidad: "", valor: v.kr, dec: 3, tol: 0.005,
+        formula: "k<sub>r</sub> = 0,19·(z₀/0,05)<sup>0,07</sup>", sustitucion: `Categoría ${d.categoria}: z₀ = ${v.z0} m, z<sub>mín</sub> = ${v.zmin} m → k<sub>r</sub> = ${fmt(v.kr, 3)}`, ref: "EN 1991-1-4 §4.3.2 y Tabla 4.1" }),
+      num({ titulo: "Factor de rugosidad", simbolo: "c<sub>r</sub>(z)", unidad: "", valor: v.cr, dec: 3, tol: 0.005,
+        formula: "c<sub>r</sub> = k<sub>r</sub>·ln(z/z₀)", sustitucion: `${fmt(v.kr, 3)}·ln(${fmt(Math.max(d.h, v.zmin), 2)}/${v.z0}) = ${fmt(v.cr, 3)}`, ref: "EN 1991-1-4 §4.3.2" }),
+      num({ titulo: "Intensidad de turbulencia", simbolo: "I<sub>v</sub>(z)", unidad: "", valor: v.Iv, dec: 3, tol: 0.005,
+        formula: "I<sub>v</sub> = k<sub>I</sub> / [c₀·ln(z/z₀)]", sustitucion: `1 / ln(${fmt(Math.max(d.h, v.zmin), 2)}/${v.z0}) = ${fmt(v.Iv, 3)}`, ref: "EN 1991-1-4 §4.4, ec. 4.7" }),
+      num({ titulo: "Presión máxima (de pico)", simbolo: "q<sub>p</sub>(z)", unidad: "kN/m²", valor: v.qp, dec: 3, tol: 0.01,
+        formula: "q<sub>p</sub> = [1 + 7·I<sub>v</sub>]·½·ρ·v<sub>m</sub>² ; v<sub>m</sub> = c<sub>r</sub>·v<sub>b</sub>",
+        sustitucion: `[1 + 7·${fmt(v.Iv, 3)}]·${fmt(v.qb, 1)}·${fmt(v.cr, 3)}²·10⁻³ = ${fmt(v.qp, 3)} kN/m²`, ref: "EN 1991-1-4 §4.5, ec. 4.8" }),
+      num({ titulo: "Paredes: coeficiente zona D (barlovento)", simbolo: "c<sub>pe,D</sub>", unidad: "", valor: par.D, dec: 2, tol: 0.02,
+        formula: `h/d = ${fmt(d.h, 2)}/${fmt(d.d, 2)} = ${fmt(par.r, 2)}`, sustitucion: `c<sub>pe,D</sub> = ${fmt(par.D, 2)} ; c<sub>pe,E</sub> = ${fmt(par.E, 2)}`, ref: "EN 1991-1-4 Tabla 7.1" }),
+      num({ titulo: "Cubierta: coeficiente zona G", simbolo: "c<sub>pe,G</sub>", unidad: "", valor: cub.G, dec: 2, tol: 0.02,
+        formula: `α = ${fmt(d.alfa, 1)}°, θ = 0° ; e = mín(b; 2h) = ${fmt(e, 2)} m ; zona G de ancho e/10 = ${fmt(e / 10, 2)} m`,
+        sustitucion: `G: ${fmt(cub.G, 2)} ; H: ${fmt(cub.H, 2)} ; J: ${fmt(cub.J, 2)} ; I: ${fmt(cub.I, 2)}`, ref: "EN 1991-1-4 Tabla 7.4a",
+        nota: "Se toman los valores de succión de c<sub>pe,10</sub> (área cargada > 10 m²)." }),
+      zonaW("D", par.D), zonaW("E", par.E), zonaW("G", cub.G), zonaW("H", cub.H), zonaW("J", cub.J), zonaW("I", cub.I),
+      num({ titulo: "Nieve en el suelo", simbolo: "s<sub>k</sub>", unidad: "kN/m²", valor: sk, dec: 3, tol: 0.01,
+        formula: "s<sub>k</sub> = (0,264·z − 0,002)·[1 + (A/256)²]", sustitucion: `(0,264·${d.zona} − 0,002)·[1 + (${d.A}/256)²] = ${fmt(sk, 3)} kN/m²`,
+        ref: "EN 1991-1-3 Anexo C, Tabla C.1", nota: "En España, s<sub>k</sub> se toma del Anejo Nacional / CTE DB SE-AE según zona y altitud." }),
+      num({ titulo: "Coeficiente de forma", simbolo: "μ₁", unidad: "", valor: mu, dec: 2, tol: 0.01,
+        formula: "0° ≤ α ≤ 30° → μ₁ = 0,8", sustitucion: `α = ${fmt(d.alfa, 1)}° → μ₁ = ${fmt(mu, 2)}`, ref: "EN 1991-1-3 Tabla 5.2" }),
+      num({ titulo: "Nieve en cubierta", simbolo: "s", unidad: "kN/m²", valor: sr, dec: 3, tol: 0.01,
+        formula: "s = μ₁·C<sub>e</sub>·C<sub>t</sub>·s<sub>k</sub> (C<sub>e</sub> = C<sub>t</sub> = 1)", sustitucion: `${fmt(mu, 2)}·${fmt(sk, 3)} = ${fmt(sr, 3)} kN/m²`, ref: "EN 1991-1-3 §5.2, ec. 5.7" }),
+      num({ titulo: "Nieve por pórtico", simbolo: "s·s<sub>pórt</sub>", unidad: "kN/m", valor: sr * d.s, dec: 2,
+        formula: "s × separación", sustitucion: `${fmt(sr, 3)}·${fmt(d.s, 2)} = ${fmt(sr * d.s, 2)} kN/m` }),
+    ];
+  },
+};
+
+// ---------- Flexocompresión (Anexo A) ----------
+TIPOS.pilar_flexocompresion = {
+  nombre: "Pilar de pórtico a flexocompresión (§6.3.3, Anexo A)",
+  campos: [
+    { k: "perfil", t: "perfil", n: "Perfil del pilar" },
+    { k: "acero", t: "acero", n: "Acero" },
+    { k: "L", t: "num", n: "Altura del pilar", u: "m" },
+    { k: "Lcr_y", t: "num", n: "Lcr,y (plano del pórtico)", u: "m" },
+    { k: "Lcr_z", t: "num", n: "Lcr,z = Lcr,LT (fuera del plano)", u: "m" },
+    { k: "NEd", t: "num", n: "Axil de cálculo NEd", u: "kN" },
+    { k: "MEd", t: "num", n: "Momento en cabeza My,Ed", u: "kNm" },
+    { k: "VEd", t: "num", n: "Cortante VEd", u: "kN" },
+    { k: "psi", t: "num", n: "ψ = M pie / M cabeza (−1 a 1)", u: "" },
+  ],
+  pasos(d) {
+    const p = perfil(d.perfil);
+    const m = ec3.acero(d.acero, p.tf);
+    const r = ec3.interaccionAnexoA(p, m, { Lcr_y: d.Lcr_y * 1000, Lcr_z: d.Lcr_z * 1000, NEd: d.NEd, MyEd: d.MEd, psi: d.psi });
+    const dN = (d.NEd * 1e3) / (p.tw * m.fy);
+    const alfa = Math.min(1, (p.d + dN) / (2 * p.d));
+    const alma = ec3.claseAlma(p.d, p.tw, m.eps, alfa, -1);
+    const ala = ec3.claseAla((p.b - p.tw - 2 * p.r) / 2, p.tf, m.eps);
+    const clase = Math.max(alma.clase, ala.clase);
+    const v = ec3.VplRd(p, m);
+    const Npl = ec3.NplRd(p, m);
+    const mn = ec3.MNyRd(p, m, d.NEd);
+    const f3 = (x) => fmt(x, 3), f4 = (x) => fmt(x, 4);
+    const pasos = [
+      ...pasosMaterial(p, m),
+      num({ titulo: "Altura comprimida extra del alma por el axil", simbolo: "d<sub>N</sub>", unidad: "mm", valor: dN, dec: 2,
+        formula: "d<sub>N</sub> = N<sub>Ed</sub> / (t<sub>w</sub>·f<sub>y</sub>)", sustitucion: `${fmt(d.NEd * 1e3, 0)} / (${fmt(p.tw, 1)}·${m.fy}) = ${fmt(dN, 2)} mm`, ref: "EN 1993-1-1 Tabla 5.2" }),
+      num({ titulo: "Fracción comprimida del alma", simbolo: "α", unidad: "", valor: alfa, dec: 3,
+        formula: "α = (d + d<sub>N</sub>) / 2d", sustitucion: `(${fmt(p.d, 1)} + ${fmt(dN, 2)}) / (2·${fmt(p.d, 1)}) = ${f3(alfa)}`, ref: "EN 1993-1-1 Tabla 5.2" }),
+      num({ titulo: "Límite clase 1 del alma", simbolo: "396ε/(13α−1)", unidad: "", valor: alma.limites[0], dec: 2,
+        formula: "α > 0,5 → c/t ≤ 396ε / (13α − 1)", sustitucion: `396·${fmt(m.eps, 3)} / (13·${f3(alfa)} − 1) = ${fmt(alma.limites[0], 2)} ; c/t<sub>w</sub> = ${fmt(alma.esbeltez, 2)} → clase ${alma.clase}`,
+        ref: "EN 1993-1-1 Tabla 5.2" }),
+      opc({ titulo: "Clase de la sección", simbolo: "Clase", valor: clase, opciones: [1, 2, 3, 4],
+        formula: `Ala: c/t<sub>f</sub> = ${fmt(ala.esbeltez, 2)} (9ε = ${fmt(9 * m.eps, 2)}) ; alma clase ${alma.clase}`, ref: "EN 1993-1-1 §5.5" }),
+      num({ titulo: "Resistencia a cortante", simbolo: "V<sub>pl,Rd</sub>", unidad: "kN", valor: v.VplRd, dec: 0,
+        formula: "A<sub>v</sub>·(f<sub>y</sub>/√3)/γ<sub>M0</sub>", sustitucion: `${fmt(v.Av, 0)}·(${m.fy}/√3) = ${fmt(v.VplRd, 0)} kN ; V<sub>Ed</sub>/V<sub>pl,Rd</sub> = ${f3(d.VEd / v.VplRd)} ${d.VEd <= 0.5 * v.VplRd ? "< 0,5: no reduce el momento" : "> 0,5: reduce el momento (§6.2.8)"}`,
+        ref: "EN 1993-1-1 §6.2.6 y §6.2.8" }),
+      num({ titulo: "Resistencia plástica a axil", simbolo: "N<sub>pl,Rd</sub>", unidad: "kN", valor: Npl, dec: 0,
+        formula: "A·f<sub>y</sub>/γ<sub>M0</sub>", sustitucion: `${fmt(p.A, 0)}·${m.fy} = ${fmt(Npl, 0)} kN`, ref: "EN 1993-1-1 §6.2.4",
+        nota: mn.sinReduccion ? "N<sub>Ed</sub> ≤ 0,25·N<sub>pl,Rd</sub> y ≤ 0,5·h<sub>w</sub>t<sub>w</sub>f<sub>y</sub>: el axil no reduce el momento plástico." : `El axil reduce el momento: M<sub>N,y,Rd</sub> = ${fmt(mn.MNyRd, 1)} kNm (§6.2.9)` }),
+      num({ titulo: "Resistencia de la sección a flexión", simbolo: "M<sub>N,y,Rd</sub>", unidad: "kNm", valor: mn.MNyRd, dec: 1,
+        formula: "M<sub>pl,y,Rd</sub> = W<sub>pl,y</sub>·f<sub>y</sub>/γ<sub>M0</sub> (reducido por axil si procede)", sustitucion: `= ${fmt(mn.MNyRd, 1)} kNm ; M<sub>Ed</sub> = ${fmt(d.MEd, 1)} kNm → ${d.MEd <= mn.MNyRd ? "CUMPLE" : "NO CUMPLE"}`,
+        ref: "EN 1993-1-1 §6.2.5 y §6.2.9" }),
+      num({ titulo: "Axil crítico eje y", simbolo: "N<sub>cr,y</sub>", unidad: "kN", valor: r.pf.y.Ncr, dec: 0,
+        formula: "π²EI<sub>y</sub>/L<sub>cr,y</sub>²", sustitucion: `= ${fmt(r.pf.y.Ncr, 0)} kN ; λ̄<sub>y</sub> = ${f3(r.pf.y.lambda)} ; curva ${r.pf.y.curva}`, ref: "EN 1993-1-1 §6.3.1.2" }),
+      num({ titulo: "Reducción por pandeo eje y", simbolo: "χ<sub>y</sub>", unidad: "", valor: r.pf.y.chi, dec: 4, tol: 0.01,
+        formula: "χ = 1/[φ + √(φ² − λ̄²)]", sustitucion: `φ<sub>y</sub> = ${f4(r.pf.y.phi)} → χ<sub>y</sub> = ${f4(r.pf.y.chi)}`, ref: "EN 1993-1-1 §6.3.1.2" }),
+      num({ titulo: "Axil crítico eje z", simbolo: "N<sub>cr,z</sub>", unidad: "kN", valor: r.pf.z.Ncr, dec: 0,
+        formula: "π²EI<sub>z</sub>/L<sub>cr,z</sub>²", sustitucion: `= ${fmt(r.pf.z.Ncr, 0)} kN ; λ̄<sub>z</sub> = ${f3(r.pf.z.lambda)} ; curva ${r.pf.z.curva}`, ref: "EN 1993-1-1 §6.3.1.2" }),
+      num({ titulo: "Reducción por pandeo eje z", simbolo: "χ<sub>z</sub>", unidad: "", valor: r.pf.z.chi, dec: 4, tol: 0.01,
+        formula: "χ = 1/[φ + √(φ² − λ̄²)]", sustitucion: `φ<sub>z</sub> = ${f4(r.pf.z.phi)} → χ<sub>z</sub> = ${f4(r.pf.z.chi)}`, ref: "EN 1993-1-1 §6.3.1.2" }),
+      num({ titulo: "Momento crítico (ley lineal)", simbolo: "M<sub>cr</sub>", unidad: "kNm", valor: r.Mcr, dec: 0, tol: 0.015,
+        formula: "M<sub>cr</sub> = C₁·(π²EI<sub>z</sub>/L²)·√(I<sub>w</sub>/I<sub>z</sub> + L²GI<sub>t</sub>/π²EI<sub>z</sub>)", sustitucion: `ψ = ${fmt(d.psi, 2)} → C₁ = ${fmt(r.C1, 2)} → M<sub>cr</sub> = ${fmt(r.Mcr, 0)} kNm`, ref: "SN003" }),
+      num({ titulo: "Esbeltez a pandeo lateral", simbolo: "λ̄<sub>LT</sub>", unidad: "", valor: r.lt.lambda, dec: 4, tol: 0.01,
+        formula: "√(W<sub>pl,y</sub>f<sub>y</sub>/M<sub>cr</sub>)", sustitucion: `= ${f4(r.lt.lambda)} ; curva ${r.lt.curva} (α<sub>LT</sub> = ${r.lt.alfa})`, ref: "EN 1993-1-1 §6.3.2.2" }),
+      num({ titulo: "χLT modificado", simbolo: "χ<sub>LT,mod</sub>", unidad: "", valor: r.lt.chiMod, dec: 4, tol: 0.01,
+        formula: "χ<sub>LT,mod</sub> = χ<sub>LT</sub>/f ; k<sub>c</sub> = 1/(1,33 − 0,33ψ)", sustitucion: `χ<sub>LT</sub> = ${f4(r.lt.chi)} ; k<sub>c</sub> = ${f4(r.kc)} ; f = ${f4(r.lt.f)} → χ<sub>LT,mod</sub> = ${f4(r.lt.chiMod)}`, ref: "EN 1993-1-1 §6.3.2.3" }),
+      num({ titulo: "Coeficiente μy", simbolo: "μ<sub>y</sub>", unidad: "", valor: r.muy, dec: 4, tol: 0.005,
+        formula: "μ = (1 − N<sub>Ed</sub>/N<sub>cr</sub>) / (1 − χ·N<sub>Ed</sub>/N<sub>cr</sub>)", sustitucion: `μ<sub>y</sub> = ${f4(r.muy)} ; μ<sub>z</sub> = ${f4(r.muz)}`, ref: "EN 1993-1-1 Anexo A" }),
+      num({ titulo: "Coeficiente μz", simbolo: "μ<sub>z</sub>", unidad: "", valor: r.muz, dec: 4, tol: 0.005,
+        formula: "μ<sub>z</sub> = (1 − N<sub>Ed</sub>/N<sub>cr,z</sub>) / (1 − χ<sub>z</sub>·N<sub>Ed</sub>/N<sub>cr,z</sub>)", sustitucion: `= ${f4(r.muz)}`, ref: "EN 1993-1-1 Anexo A" }),
+      num({ titulo: "Factor plástico wy", simbolo: "w<sub>y</sub>", unidad: "", valor: r.wy, dec: 3, tol: 0.01,
+        formula: "w = W<sub>pl</sub>/W<sub>el</sub> ≤ 1,5", sustitucion: `w<sub>y</sub> = ${f3(r.wy)} ; w<sub>z</sub> = ${f3(r.wz)} ; n<sub>pl</sub> = N<sub>Ed</sub>/(N<sub>Rk</sub>/γ<sub>M1</sub>) = ${f4(r.npl)}`, ref: "EN 1993-1-1 Anexo A" }),
+      num({ titulo: "Axil crítico de pandeo por torsión", simbolo: "N<sub>cr,T</sub>", unidad: "kN", valor: r.NcrT, dec: 0, tol: 0.015,
+        formula: "N<sub>cr,T</sub> = (A/I₀)·(GI<sub>t</sub> + π²EI<sub>w</sub>/L²) ; I₀ = I<sub>y</sub> + I<sub>z</sub>", sustitucion: `I₀ = ${fmt(r.I0 / 1e4, 0)} cm⁴ → N<sub>cr,T</sub> = ${fmt(r.NcrT, 0)} kN`, ref: "SN003" }),
+      num({ titulo: "Momento crítico con momento uniforme", simbolo: "M<sub>cr,0</sub>", unidad: "kNm", valor: r.Mcr0, dec: 1, tol: 0.015,
+        formula: "M<sub>cr</sub> con C₁ = 1", sustitucion: `= ${fmt(r.Mcr0, 1)} kNm → λ̄₀ = √(W<sub>pl,y</sub>f<sub>y</sub>/M<sub>cr,0</sub>) = ${f3(r.lambda0)}`, ref: "EN 1993-1-1 Anexo A" }),
+      num({ titulo: "Esbeltez límite", simbolo: "λ̄<sub>0,lim</sub>", unidad: "", valor: r.lambda0lim, dec: 4, tol: 0.01,
+        formula: "λ̄<sub>0,lim</sub> = 0,2·√C₁·⁴√[(1 − N<sub>Ed</sub>/N<sub>cr,z</sub>)(1 − N<sub>Ed</sub>/N<sub>cr,TF</sub>)]",
+        sustitucion: `= ${f4(r.lambda0lim)} → λ̄₀ ${r.sensibleLT ? ">" : "≤"} λ̄<sub>0,lim</sub>: ${r.sensibleLT ? "la barra es sensible al pandeo lateral" : "no hay pandeo lateral (χ<sub>LT</sub> = 1)"}`, ref: "EN 1993-1-1 Anexo A" }),
+      num({ titulo: "Coeficiente Cmy,0", simbolo: "C<sub>my,0</sub>", unidad: "", valor: r.Cmy0, dec: 4, tol: 0.005,
+        formula: "C<sub>my,0</sub> = 0,79 + 0,21ψ + 0,36(ψ − 0,33)·N<sub>Ed</sub>/N<sub>cr,y</sub>", sustitucion: `= ${f4(r.Cmy0)}`, ref: "EN 1993-1-1 Anexo A, Tabla A.2" }),
+      num({ titulo: "Coeficiente Cmy", simbolo: "C<sub>my</sub>", unidad: "", valor: r.Cmy, dec: 4, tol: 0.005,
+        formula: "C<sub>my</sub> = C<sub>my,0</sub> + (1 − C<sub>my,0</sub>)·√ε<sub>y</sub>a<sub>LT</sub>/(1 + √ε<sub>y</sub>a<sub>LT</sub>)",
+        sustitucion: `ε<sub>y</sub> = (M<sub>Ed</sub>/N<sub>Ed</sub>)·(A/W<sub>el,y</sub>) = ${fmt(r.epsY, 2)} ; a<sub>LT</sub> = 1 − I<sub>t</sub>/I<sub>y</sub> = ${f4(r.aLT)} → C<sub>my</sub> = ${f4(r.Cmy)} ; C<sub>mLT</sub> = ${f4(r.CmLT)}`, ref: "EN 1993-1-1 Anexo A" }),
+      num({ titulo: "Coeficiente Cyy", simbolo: "C<sub>yy</sub>", unidad: "", valor: r.Cyy, dec: 4, tol: 0.005,
+        formula: "C<sub>yy</sub> = 1 + (w<sub>y</sub> − 1)[(2 − 1,6C<sub>my</sub>²λ̄<sub>máx</sub>/w<sub>y</sub> − 1,6C<sub>my</sub>²λ̄<sub>máx</sub>²/w<sub>y</sub>)n<sub>pl</sub> − b<sub>LT</sub>] ≥ W<sub>el,y</sub>/W<sub>pl,y</sub>",
+        sustitucion: `λ̄<sub>máx</sub> = ${f3(r.lmax)} ; b<sub>LT</sub> = 0 (M<sub>z</sub> = 0) → C<sub>yy</sub> = ${f4(r.Cyy)}`, ref: "EN 1993-1-1 Anexo A" }),
+      num({ titulo: "Coeficiente Czy", simbolo: "C<sub>zy</sub>", unidad: "", valor: r.Czy, dec: 4, tol: 0.01,
+        formula: "C<sub>zy</sub> = 1 + (w<sub>y</sub> − 1)[(2 − 14C<sub>my</sub>²λ̄<sub>máx</sub>²/w<sub>y</sub>⁵)n<sub>pl</sub> − d<sub>LT</sub>] ≥ 0,6√(w<sub>y</sub>/w<sub>z</sub>)·W<sub>el,y</sub>/W<sub>pl,y</sub>",
+        sustitucion: `= ${f4(r.Czy)}`, ref: "EN 1993-1-1 Anexo A" }),
+      num({ titulo: "Factor de interacción kyy", simbolo: "k<sub>yy</sub>", unidad: "", valor: r.kyy, dec: 4, tol: 0.01,
+        formula: "k<sub>yy</sub> = C<sub>my</sub>C<sub>mLT</sub>·μ<sub>y</sub>/(1 − N<sub>Ed</sub>/N<sub>cr,y</sub>)·1/C<sub>yy</sub>", sustitucion: `= ${f4(r.kyy)}`, ref: "EN 1993-1-1 Anexo A" }),
+      num({ titulo: "Factor de interacción kzy", simbolo: "k<sub>zy</sub>", unidad: "", valor: r.kzy, dec: 4, tol: 0.01,
+        formula: "k<sub>zy</sub> = C<sub>my</sub>C<sub>mLT</sub>·μ<sub>z</sub>/(1 − N<sub>Ed</sub>/N<sub>cr,y</sub>)·1/C<sub>zy</sub>·0,6√(w<sub>y</sub>/w<sub>z</sub>)", sustitucion: `= ${f4(r.kzy)}`, ref: "EN 1993-1-1 Anexo A" }),
+      num({ titulo: "Interacción, ecuación 6.61", simbolo: "Ec. 6.61", unidad: "", valor: r.ec661, dec: 3, tol: 0.015,
+        formula: "N<sub>Ed</sub>/(χ<sub>y</sub>N<sub>Rk</sub>/γ<sub>M1</sub>) + k<sub>yy</sub>·M<sub>y,Ed</sub>/(χ<sub>LT</sub>M<sub>y,Rk</sub>/γ<sub>M1</sub>) ≤ 1",
+        sustitucion: `= ${f3(r.ec661)} → ${r.ec661 <= 1 ? "CUMPLE" : "NO CUMPLE"}`, ref: "EN 1993-1-1 §6.3.3(4)" }),
+      num({ titulo: "Interacción, ecuación 6.62", simbolo: "Ec. 6.62", unidad: "", valor: r.ec662, dec: 3, tol: 0.015,
+        formula: "N<sub>Ed</sub>/(χ<sub>z</sub>N<sub>Rk</sub>/γ<sub>M1</sub>) + k<sub>zy</sub>·M<sub>y,Ed</sub>/(χ<sub>LT</sub>M<sub>y,Rk</sub>/γ<sub>M1</sub>) ≤ 1",
+        sustitucion: `= ${f3(r.ec662)} → ${r.ec662 <= 1 ? "CUMPLE" : "NO CUMPLE"}`, ref: "EN 1993-1-1 §6.3.3(4)" }),
+    ];
+    return pasos;
+  },
+};
+
+// ---------- Placa base a compresión (SN037) ----------
+TIPOS.placa_base = {
+  nombre: "Placa base de pilar a compresión centrada (SN037)",
+  campos: [
+    { k: "perfil", t: "perfil", n: "Perfil del pilar" },
+    { k: "NEd", t: "num", n: "Axil de cálculo Nj,Ed", u: "kN" },
+    { k: "fck", t: "num", n: "Resistencia del hormigón fck", u: "N/mm²" },
+    { k: "acero", t: "acero", n: "Acero de la placa" },
+    { k: "bp", t: "num", n: "Ancho de la placa bp", u: "mm" },
+    { k: "hp", t: "num", n: "Largo de la placa hp", u: "mm" },
+    { k: "alfa", t: "num", n: "α = √(Ac1/Ac0) de la cimentación (1 a 3)", u: "" },
+  ],
+  pasos(d) {
+    const p = perfil(d.perfil);
+    const fyp = ec3.acero(d.acero, 30).fy;
+    const r = un.placaBaseCompresion(p, { NEd: d.NEd, fck: d.fck, fyp, bp: d.bp, hp: d.hp, alfa: d.alfa });
+    return [
+      num({ titulo: "Resistencia de cálculo del hormigón", simbolo: "f<sub>cd</sub>", unidad: "N/mm²", valor: r.fcd, dec: 2,
+        formula: "f<sub>cd</sub> = α<sub>cc</sub>·f<sub>ck</sub>/γ<sub>c</sub> (α<sub>cc</sub> = 1, γ<sub>c</sub> = 1,5)", sustitucion: `${d.fck}/1,5 = ${fmt(r.fcd, 2)} N/mm²`, ref: "EN 1992-1-1 §3.1.6" }),
+      num({ titulo: "Resistencia de apoyo de la unión", simbolo: "f<sub>jd</sub>", unidad: "N/mm²", valor: r.fjd, dec: 2,
+        formula: "f<sub>jd</sub> = α·β<sub>j</sub>·f<sub>cd</sub> (β<sub>j</sub> = 2/3)", sustitucion: `${fmt(d.alfa, 2)}·0,667·${fmt(r.fcd, 2)} = ${fmt(r.fjd, 2)} N/mm²`,
+        ref: "EN 1993-1-8 §6.2.5 ; SN037 Tabla 4.1", nota: "Si no se conocen las dimensiones de la cimentación, SN037 propone α = 1,5." }),
+      num({ titulo: "Área de apoyo necesaria", simbolo: "A<sub>c0</sub>", unidad: "mm²", valor: r.Ac0req, dec: 0,
+        formula: "A<sub>c0</sub> = máx[ (1/h<sub>c</sub>b<sub>fc</sub>)·(N/f<sub>cd</sub>)² ; N/f<sub>cd</sub> ]",
+        sustitucion: `máx(${fmt(r.A1, 0)} ; ${fmt(r.A2, 0)}) = ${fmt(r.Ac0req, 0)} mm² ${r.cortaProyeccion ? `< 0,95·h·b = ${fmt(0.95 * p.h * p.b, 0)}: placa de corta proyección` : "≥ 0,95·h·b: hace falta placa de gran proyección"}`,
+        ref: "SN037 §3" }),
+      num({ titulo: "Término independiente de la ecuación de c", simbolo: "C", unidad: "mm²", valor: r.C, dec: 0,
+        formula: "C = 0,5·N/f<sub>jd</sub> − (2b<sub>fc</sub>t<sub>fc</sub> + 4t<sub>fc</sub>² + 0,5h<sub>c</sub>t<sub>wc</sub> − t<sub>fc</sub>t<sub>wc</sub>)",
+        sustitucion: `= ${fmt(r.C, 0)} mm² ; B = −(b<sub>fc</sub> − t<sub>wc</sub> + h<sub>c</sub>) = ${fmt(r.B, 0)} mm ; A = 2`, ref: "SN037 §4" }),
+      num({ titulo: "Anchura de apoyo adicional", simbolo: "c", unidad: "mm", valor: r.c, dec: 1,
+        formula: "c = [−B − √(B² − 4AC)] / 2A", sustitucion: `= ${fmt(r.c, 1)} mm ; ≤ (h<sub>c</sub> − 2t<sub>fc</sub>)/2 = ${fmt(r.limSolape, 1)} y ≤ (b<sub>p</sub> − t<sub>w</sub>)/2 = ${fmt(r.limAncho, 1)} → ${r.c <= r.limSolape && r.c <= r.limAncho ? "CUMPLE" : "NO CUMPLE"}`,
+        ref: "SN037 §4" }),
+      num({ titulo: "Área eficaz bajo cada ala", simbolo: "A<sub>c0,f</sub>", unidad: "mm²", valor: r.Af, dec: 0,
+        formula: "A<sub>c0,f</sub> = (b<sub>fc</sub> + 2·vuelo)·(vuelo + t<sub>fc</sub> + c)", sustitucion: `= ${fmt(r.Af, 0)} mm²`, ref: "SN037 §4" }),
+      num({ titulo: "Área eficaz bajo el alma", simbolo: "A<sub>c0,w</sub>", unidad: "mm²", valor: r.Aw, dec: 0,
+        formula: "A<sub>c0,w</sub> = [h<sub>c</sub> − 2(t<sub>fc</sub> + c)]·(2c + t<sub>wc</sub>)", sustitucion: `[${p.h} − 2(${fmt(p.tf, 1)} + ${fmt(r.c, 1)})]·(2·${fmt(r.c, 1)} + ${fmt(p.tw, 1)}) = ${fmt(r.Aw, 0)} mm²`, ref: "SN037 §4" }),
+      num({ titulo: "Resistencia de la placa base", simbolo: "N<sub>j,Rd</sub>", unidad: "kN", valor: r.NRd, dec: 0,
+        formula: "N<sub>j,Rd</sub> = (2A<sub>c0,f</sub> + A<sub>c0,w</sub>)·f<sub>jd</sub>", sustitucion: `(2·${fmt(r.Af, 0)} + ${fmt(r.Aw, 0)})·${fmt(r.fjd, 2)} = ${fmt(r.NRd, 0)} kN → ${d.NEd <= r.NRd ? "CUMPLE" : "NO CUMPLE"}`,
+        ref: "EN 1993-1-8 §6.2.8.2 ; SN037" }),
+      num({ titulo: "Espesor mínimo de la placa", simbolo: "t<sub>p,mín</sub>", unidad: "mm", valor: r.tmin, dec: 1,
+        formula: "t<sub>p</sub> ≥ c / √(f<sub>yp</sub> / (3·f<sub>jd</sub>·γ<sub>M0</sub>))", sustitucion: `${fmt(r.c, 1)} / √(${fyp} / (3·${fmt(r.fjd, 2)})) = ${fmt(r.tmin, 1)} mm → adopta el espesor comercial superior`,
+        ref: "EN 1993-1-8 §6.2.5(4)" }),
+    ];
+  },
+};
+
+// ---------- Unión articulada con chapa frontal (SN014 / SN015) ----------
+TIPOS.union_chapa_frontal = {
+  nombre: "Unión articulada viga-pilar con chapa frontal atornillada",
+  campos: [
+    { k: "viga", t: "perfil", n: "Viga" },
+    { k: "pilar", t: "perfil", n: "Pilar (apoyo en su ala)" },
+    { k: "acero", t: "acero", n: "Acero de viga, pilar y chapa" },
+    { k: "VEd", t: "num", n: "Cortante de cálculo VEd", u: "kN" },
+    { k: "hp", t: "num", n: "Altura de la chapa hp", u: "mm" },
+    { k: "bp", t: "num", n: "Ancho de la chapa bp", u: "mm" },
+    { k: "tp", t: "num", n: "Espesor de la chapa tp", u: "mm" },
+    { k: "tornillo", t: "lista", n: "Tornillo", op: ["M12", "M16", "M20", "M22", "M24", "M27", "M30"] },
+    { k: "grado", t: "lista", n: "Calidad", op: ["4.6", "5.6", "6.8", "8.8", "10.9"] },
+    { k: "n1", t: "num", n: "Filas horizontales n1", u: "" },
+    { k: "e1", t: "num", n: "Distancia al borde vertical e1", u: "mm" },
+    { k: "p1", t: "num", n: "Separación entre filas p1", u: "mm" },
+    { k: "p3", t: "num", n: "Gramil entre columnas de tornillos p3", u: "mm" },
+    { k: "a", t: "num", n: "Garganta de soldadura a", u: "mm" },
+  ],
+  pasos(d) {
+    const v = perfil(d.viga), c = perfil(d.pilar);
+    const m = ec3.acero(d.acero, Math.max(d.tp, v.tf));
+    const t = un.tornillo(d.tornillo, d.grado);
+    const e2 = (d.bp - d.p3) / 2, e2c = (c.b - d.p3) / 2;
+    const r = un.chapaFrontalArticulada(v, { hp: d.hp, bp: d.bp, tp: d.tp, fy: m.fy, fu: m.fu }, t,
+      { n1: d.n1, n2: 2, e1: d.e1, p1: d.p1, e2, e2c, p3: d.p3, a: d.a }, { acero_viga: d.acero, fyv: m.fy, fyc: m.fy, tfc: c.tf });
+    const gob = r.VRd === r.VRd1 ? "tornillos a cortante" : r.VRd === r.VRd2 ? "aplastamiento de la chapa" : "alma de la viga a cortante";
+    return [
+      num({ titulo: "Espesor máximo de chapa para que la unión sea dúctil", simbolo: "t<sub>p,máx</sub>", unidad: "mm", valor: r.ductil, dec: 2,
+        formula: "t<sub>p</sub> ≤ (d/2,8)·√(f<sub>ub</sub>/f<sub>y,p</sub>)", sustitucion: `(${t.d}/2,8)·√(${t.fub}/${m.fy}) = ${fmt(r.ductil, 2)} mm ; t<sub>p</sub> = ${d.tp} mm → ${r.ductilOK ? "CUMPLE" : "NO CUMPLE"}`, ref: "SN014" }),
+      num({ titulo: "Garganta mínima de la soldadura", simbolo: "a<sub>mín</sub>", unidad: "mm", valor: r.amin, dec: 1,
+        formula: `a ≥ ${fmt(un.COEF_SOLDADURA[d.acero] ?? 0.38, 2)}·t<sub>w,viga</sub> (${d.acero})`, sustitucion: `${fmt(un.COEF_SOLDADURA[d.acero] ?? 0.38, 2)}·${fmt(v.tw, 1)} = ${fmt(r.amin, 1)} mm ; a = ${d.a} mm → ${d.a >= r.amin ? "CUMPLE" : "NO CUMPLE"}`,
+        ref: "SN014", nota: "Evita que la soldadura rompa antes de que la unión se deforme." }),
+      num({ titulo: "Resistencia a cortante de un tornillo", simbolo: "F<sub>v,Rd</sub>", unidad: "kN", valor: r.FvRd, dec: 2,
+        formula: "F<sub>v,Rd</sub> = α<sub>v</sub>·f<sub>ub</sub>·A<sub>s</sub>/γ<sub>M2</sub>", sustitucion: `${t.av}·${t.fub}·${t.As}/1,25 = ${fmt(r.FvRd, 2)} kN`, ref: "EN 1993-1-8 Tabla 3.4" }),
+      num({ titulo: "Tornillos a cortante (n = " + r.n + ")", simbolo: "V<sub>Rd,1</sub>", unidad: "kN", valor: r.VRd1, dec: 0,
+        formula: "V<sub>Rd,1</sub> = 0,8·n·F<sub>v,Rd</sub>", sustitucion: `0,8·${r.n}·${fmt(r.FvRd, 2)} = ${fmt(r.VRd1, 0)} kN`, ref: "SN014",
+        nota: "El 0,8 tiene en cuenta la tracción que aparece en los tornillos superiores." }),
+      num({ titulo: "Coeficiente αb", simbolo: "α<sub>b</sub>", unidad: "", valor: r.ab, dec: 2,
+        formula: "α<sub>b</sub> = mín(e₁/3d₀ ; p₁/3d₀ − ¼ ; f<sub>ub</sub>/f<sub>u,p</sub> ; 1)",
+        sustitucion: `mín(${fmt(d.e1 / (3 * t.d0), 2)} ; ${fmt(d.p1 / (3 * t.d0) - 0.25, 2)} ; ${fmt(t.fub / m.fu, 2)} ; 1) = ${fmt(r.ab, 2)}`, ref: "EN 1993-1-8 Tabla 3.4" }),
+      num({ titulo: "Coeficiente k1", simbolo: "k₁", unidad: "", valor: r.k1, dec: 2,
+        formula: "k₁ = mín(2,8·e₂/d₀ − 1,7 ; 1,4·p₂/d₀ − 1,7 ; 2,5)", sustitucion: `e₂ = ${fmt(e2, 1)} mm → k₁ = ${fmt(r.k1, 2)}`, ref: "EN 1993-1-8 Tabla 3.4" }),
+      num({ titulo: "Aplastamiento de la chapa por tornillo", simbolo: "F<sub>b,Rd</sub>", unidad: "kN", valor: r.FbRd, dec: 2,
+        formula: "F<sub>b,Rd</sub> = k₁·α<sub>b</sub>·f<sub>u,p</sub>·d·t<sub>p</sub>/γ<sub>M2</sub>", sustitucion: `${fmt(r.k1, 2)}·${fmt(r.ab, 2)}·${m.fu}·${t.d}·${d.tp}/1,25 = ${fmt(r.FbRd, 2)} kN → V<sub>Rd,2</sub> = ${fmt(r.VRd2, 0)} kN`,
+        ref: "EN 1993-1-8 Tabla 3.4" }),
+      num({ titulo: "Alma de la viga a cortante", simbolo: "V<sub>Rd,8</sub>", unidad: "kN", valor: r.VRd8, dec: 0,
+        formula: "V<sub>Rd,8</sub> = 0,9·h<sub>p</sub>·t<sub>w</sub>·f<sub>y</sub>/(√3·γ<sub>M0</sub>)", sustitucion: `0,9·${d.hp}·${fmt(v.tw, 1)}·${m.fy}/√3 = ${fmt(r.VRd8, 0)} kN`, ref: "SN014" }),
+      num({ titulo: "Resistencia a cortante de la unión", simbolo: "V<sub>Rd</sub>", unidad: "kN", valor: r.VRd, dec: 0,
+        formula: "V<sub>Rd</sub> = mín(V<sub>Rd,1</sub> ; V<sub>Rd,2</sub> ; V<sub>Rd,8</sub>)", sustitucion: `= ${fmt(r.VRd, 0)} kN (gobierna ${gob}) ; V<sub>Ed</sub> = ${d.VEd} kN → ${d.VEd <= r.VRd + 0.5 ? "CUMPLE" : "NO CUMPLE"}`,
+        nota: "El ejemplo SX012 incluye otros modos (secciones bruta y neta, desgarro) que no gobiernan en este caso." }),
+      num({ titulo: "Brazo m de la chapa", simbolo: "m<sub>p</sub>", unidad: "mm", valor: r.mp, dec: 2,
+        formula: "m<sub>p</sub> = (p₃ − t<sub>w</sub> − 2·0,8·a·√2)/2", sustitucion: `(${d.p3} − ${fmt(v.tw, 1)} − 2·0,8·${d.a}·√2)/2 = ${fmt(r.mp, 2)} mm ; n<sub>p</sub> = ${fmt(r.np, 1)} mm ; e<sub>w</sub> = d<sub>w</sub>/4 = ${fmt(r.ew, 2)} mm`,
+        ref: "EN 1993-1-8 §6.2.4" }),
+      num({ titulo: "Momento plástico de la chapa (atado)", simbolo: "M<sub>pl,Rd,u</sub>", unidad: "kNm", valor: r.Mpl, dec: 2,
+        formula: "¼·h<sub>p</sub>·t<sub>p</sub>²·f<sub>u,p</sub>/γ<sub>M,u</sub> (γ<sub>M,u</sub> = 1,1)", sustitucion: `¼·${d.hp}·${d.tp}²·${m.fu}/1,1 = ${fmt(r.Mpl, 2)} kNm`, ref: "SN015" }),
+      num({ titulo: "Modo 1: chapa en flexión", simbolo: "F<sub>Rd,u,ep1</sub>", unidad: "kN", valor: r.F1, dec: 0,
+        formula: "(8n<sub>p</sub> − 2e<sub>w</sub>)·M<sub>pl</sub> / [2m<sub>p</sub>n<sub>p</sub> − e<sub>w</sub>(m<sub>p</sub> + n<sub>p</sub>)]", sustitucion: `= ${fmt(r.F1, 0)} kN`, ref: "EN 1993-1-8 Tabla 6.2" }),
+      num({ titulo: "Modo 2: flexión de chapa y rotura de tornillos", simbolo: "F<sub>Rd,u,ep2</sub>", unidad: "kN", valor: r.F2, dec: 0,
+        formula: "(2M<sub>pl</sub> + n<sub>p</sub>·ΣF<sub>t,Rd,u</sub>) / (m<sub>p</sub> + n<sub>p</sub>) ; F<sub>t,Rd,u</sub> = 0,9·f<sub>ub</sub>A<sub>s</sub>/1,1",
+        sustitucion: `F<sub>t,Rd,u</sub> = ${fmt(r.FtRd, 1)} kN ; ΣF = ${fmt(r.sumFt, 1)} kN → ${fmt(r.F2, 0)} kN`, ref: "EN 1993-1-8 Tabla 6.2" }),
+      num({ titulo: "Resistencia de atado de la chapa", simbolo: "N<sub>Rd,u,2</sub>", unidad: "kN", valor: r.NRd2, dec: 0,
+        formula: "mín(F<sub>Rd,u,ep1</sub> ; F<sub>Rd,u,ep2</sub>)", sustitucion: `= ${fmt(r.NRd2, 0)} kN`, ref: "SN015",
+        nota: "La resistencia de atado evita el colapso progresivo; se compara con la fuerza de atado exigida (EN 1991-1-7)." }),
+    ];
+  },
+};
+
+// ---------- Celosías ----------
+const UPES = ["UPE 80", "UPE 100", "UPE 120", "UPE 140", "UPE 160", "UPE 180", "UPE 200", "UPE 220", "UPE 240", "UPE 270", "UPE 300"];
+
+function pasosPandeoBarra(r, A, I, Lcr, fy, eje, titulo) {
+  return [
+    num({ titulo: `${titulo}: axil crítico`, simbolo: `N<sub>cr,${eje}</sub>`, unidad: "kN", valor: r.Ncr, dec: 0,
+      formula: "N<sub>cr</sub> = π²·E·I / L<sub>cr</sub>²", sustitucion: `π²·210000·${fmt(I / 1e4, 1)}·10⁴ / ${fmt(Lcr, 0)}² = ${fmt(r.Ncr, 0)} kN`, ref: "EN 1993-1-1 §6.3.1.2" }),
+    num({ titulo: `${titulo}: esbeltez adimensional`, simbolo: `λ̄<sub>${eje}</sub>`, unidad: "", valor: r.lambda, dec: 3, tol: 0.01,
+      formula: "λ̄ = √(A·f<sub>y</sub> / N<sub>cr</sub>)", sustitucion: `√(${fmt(A, 0)}·${fy} / ${fmt(r.Ncr * 1000, 0)}) = ${fmt(r.lambda, 3)}` }),
+    num({ titulo: `${titulo}: coeficiente de reducción`, simbolo: `χ<sub>${eje}</sub>`, unidad: "", valor: r.chi, dec: 3, tol: 0.01,
+      formula: "Φ = 0,5[1 + α(λ̄ − 0,2) + λ̄²] ; χ = 1/(Φ + √(Φ² − λ̄²))", sustitucion: `α = 0,49 (curva c) ; Φ = ${fmt(r.phi, 3)} → χ = ${fmt(r.chi, 3)}`, ref: "EN 1993-1-1 Tabla 6.2" }),
+    num({ titulo: `${titulo}: resistencia a pandeo`, simbolo: `N<sub>b,Rd,${eje}</sub>`, unidad: "kN", valor: r.NbRd, dec: 0,
+      formula: "N<sub>b,Rd</sub> = χ·A·f<sub>y</sub> / γ<sub>M1</sub>", sustitucion: `${fmt(r.chi, 3)}·${fmt(A, 0)}·${fy} / 1,0 = ${fmt(r.NbRd, 0)} kN`, ref: "EN 1993-1-1 §6.3.1.1" }),
+  ];
+}
+
+TIPOS.cordon_empresillado = {
+  nombre: "Cordón de celosía con dos U empresilladas",
+  campos: [
+    { k: "cordon", t: "lista", n: "Perfil de cada cordón", op: UPES },
+    { k: "presilla", t: "lista", n: "Perfil de las presillas", op: UPES },
+    { k: "acero", t: "acero", n: "Acero" },
+    { k: "panel", t: "num", n: "Longitud de panel en planta", u: "m" },
+    { k: "alfa", t: "num", n: "Pendiente del cordón", u: "°" },
+    { k: "paneles_correa", t: "num", n: "Paneles entre correas (arriostramiento lateral)", u: "" },
+    { k: "a", t: "num", n: "Separación entre presillas a", u: "m" },
+    { k: "l_pres", t: "num", n: "Longitud de cada presilla", u: "mm" },
+    { k: "NEd", t: "num", n: "Compresión de cálculo NEd", u: "kN" },
+    { k: "NtEd", t: "num", n: "Tracción de cálculo (otra combinación)", u: "kN" },
+  ],
+  pasos(d) {
+    const ch = perfilU(d.cordon), pr = perfilU(d.presilla);
+    const m = ec3.acero(d.acero, ch.tf), fy = m.fy;
+    const c = Math.cos((d.alfa * Math.PI) / 180);
+    const L1 = (d.panel * 1000) / c, L2 = (d.paneles_correa * d.panel * 1000) / c;
+    const h0 = pr.h + 2 * ch.ys, a = d.a * 1000;
+    const r = ec3.cordonEmpresillado(ch, fy, { L_plano: L1, L_fuera: L2, a, h0, l_pres: d.l_pres, t_pres: pr.tw }, d.NEd);
+    const ok = (x) => (x ? "CUMPLE" : "NO CUMPLE");
+    const P = r.presilla;
+    return [
+      info({ titulo: "Datos de un cordón", simbolo: `A (${d.cordon})`, unidad: "mm²", valor: ch.A, dec: 0,
+        formula: "A<sub>ch</sub>, I<sub>y</sub>, I<sub>z</sub> = I<sub>ch</sub>, W<sub>pl,z</sub>, y<sub>s</sub> (cg desde el dorso del alma)",
+        sustitucion: `A = ${fmt(ch.A / 100, 2)} cm² ; I<sub>y</sub> = ${fmt(ch.Iy / 1e4, 0)} cm⁴ ; I<sub>z</sub> = ${fmt(ch.Iz / 1e4, 1)} cm⁴ ; W<sub>pl,z</sub> = ${fmt(ch.Wplz / 1e3, 1)} cm³ ; y<sub>s</sub> = ${fmt(ch.ys, 1)} mm ; f<sub>y</sub> = ${fy} N/mm²` }),
+      num({ titulo: "Distancia entre centros de gravedad de los cordones", simbolo: "h<sub>0</sub>", unidad: "mm", valor: h0, dec: 1,
+        formula: "h<sub>0</sub> = h<sub>presilla</sub> + 2·y<sub>s</sub>", sustitucion: `${pr.h} + 2·${fmt(ch.ys, 1)} = ${fmt(h0, 1)} mm`,
+        nota: "Las U se colocan con el dorso del alma contra la presilla, que es también la barra del alma de la celosía." }),
+      num({ titulo: "Longitud de pandeo en el plano", simbolo: "L<sub>cr,y</sub>", unidad: "mm", valor: L1, dec: 0,
+        formula: "L<sub>cr</sub> = L<sub>panel</sub> / cos α (distancia entre nudos)", sustitucion: `${fmt(d.panel * 1000, 0)} / cos ${d.alfa}° = ${fmt(L1, 0)} mm`, ref: "EN 1993-1-1 Anexo BB.1" }),
+      ...pasosPandeoBarra(r.plano, 2 * ch.A, 2 * ch.Iy, L1, fy, "y", "En el plano"),
+      num({ titulo: "Longitud de pandeo fuera del plano", simbolo: "L<sub>cr,z</sub>", unidad: "mm", valor: L2, dec: 0,
+        formula: "L<sub>cr</sub> = separación entre correas / cos α", sustitucion: `${d.paneles_correa}·${fmt(d.panel * 1000, 0)} / cos ${d.alfa}° = ${fmt(L2, 0)} mm`,
+        nota: "Las correas, unidas a la chapa o al arriostramiento, sujetan lateralmente el cordón superior." }),
+      num({ titulo: "Inercia I₁ del elemento armado", simbolo: "I<sub>1</sub>", unidad: "cm⁴", valor: r.I1 / 1e4, dec: 0,
+        formula: "I<sub>1</sub> = 0,5·h<sub>0</sub>²·A<sub>ch</sub> + 2·I<sub>ch</sub>", sustitucion: `0,5·${fmt(h0, 1)}²·${fmt(ch.A, 0)} + 2·${fmt(ch.Iz / 1e4, 1)}·10⁴ = ${fmt(r.I1 / 1e4, 0)} cm⁴`, ref: "EN 1993-1-1 Tabla 6.8" }),
+      num({ titulo: "Esbeltez del elemento armado", simbolo: "λ", unidad: "", valor: r.lambda, dec: 1, tol: 0.015,
+        formula: "i<sub>0</sub> = √(I<sub>1</sub> / 2A<sub>ch</sub>) ; λ = L<sub>cr</sub> / i<sub>0</sub>", sustitucion: `i<sub>0</sub> = ${fmt(r.i0, 1)} mm → λ = ${fmt(L2, 0)}/${fmt(r.i0, 1)} = ${fmt(r.lambda, 1)}` }),
+      num({ titulo: "Coeficiente de eficacia", simbolo: "μ", unidad: "", valor: r.mu, dec: 2, tol: 0.02,
+        formula: "λ ≤ 75 → μ = 1 ; 75 < λ < 150 → μ = 2 − λ/75 ; λ ≥ 150 → μ = 0", sustitucion: `λ = ${fmt(r.lambda, 1)} → μ = ${fmt(r.mu, 2)}`, ref: "EN 1993-1-1 Tabla 6.8" }),
+      num({ titulo: "Inercia eficaz", simbolo: "I<sub>eff</sub>", unidad: "cm⁴", valor: r.Ieff / 1e4, dec: 0,
+        formula: "I<sub>eff</sub> = 0,5·h<sub>0</sub>²·A<sub>ch</sub> + 2·μ·I<sub>ch</sub>", sustitucion: `= ${fmt(r.Ieff / 1e4, 0)} cm⁴`, ref: "EN 1993-1-1 Ec. (6.74)" }),
+      num({ titulo: "Axil crítico del elemento armado", simbolo: "N<sub>cr</sub>", unidad: "kN", valor: r.Ncr, dec: 0,
+        formula: "N<sub>cr</sub> = π²·E·I<sub>eff</sub> / L<sub>cr</sub>²", sustitucion: `π²·210000·${fmt(r.Ieff / 1e4, 0)}·10⁴ / ${fmt(L2, 0)}² = ${fmt(r.Ncr, 0)} kN` }),
+      num({ titulo: "Rigidez a cortante de las presillas", simbolo: "S<sub>v</sub>", unidad: "kN", valor: r.Sv, dec: 0,
+        formula: "S<sub>v</sub> = 2π²·E·I<sub>ch</sub> / a² (presillas rígidas)", sustitucion: `2π²·210000·${fmt(ch.Iz / 1e4, 1)}·10⁴ / ${fmt(a, 0)}² = ${fmt(r.Sv, 0)} kN`, ref: "EN 1993-1-1 Ec. (6.73)" }),
+      num({ titulo: "Momento de segundo orden por la imperfección", simbolo: "M<sub>Ed</sub>", unidad: "kNm", valor: r.MEd, dec: 2, tol: 0.015,
+        formula: "M<sub>Ed</sub> = (N<sub>Ed</sub>·e<sub>0</sub> + M<sub>Ed</sub><sup>I</sup>) / (1 − N<sub>Ed</sub>/N<sub>cr</sub> − N<sub>Ed</sub>/S<sub>v</sub>) ; e<sub>0</sub> = L/500",
+        sustitucion: `(${d.NEd}·${fmt(r.e0 / 1000, 4)} + 0) / (1 − ${d.NEd}/${fmt(r.Ncr, 0)} − ${d.NEd}/${fmt(r.Sv, 0)}) = ${fmt(r.MEd, 2)} kNm`, ref: "EN 1993-1-1 §6.4.1" }),
+      num({ titulo: "Axil en el cordón más cargado", simbolo: "N<sub>ch,Ed</sub>", unidad: "kN", valor: r.Nch, dec: 1,
+        formula: "N<sub>ch,Ed</sub> = 0,5·N<sub>Ed</sub> + M<sub>Ed</sub>·h<sub>0</sub>·A<sub>ch</sub> / (2·I<sub>eff</sub>)",
+        sustitucion: `0,5·${d.NEd} + ${fmt(r.MEd, 2)}·10⁶·${fmt(h0, 1)}·${fmt(ch.A, 0)} / (2·${fmt(r.Ieff / 1e4, 0)}·10⁴) = ${fmt(r.Nch, 1)} kN`, ref: "EN 1993-1-1 Ec. (6.69)" }),
+      num({ titulo: "Cortante en el elemento empresillado", simbolo: "V<sub>Ed</sub>", unidad: "kN", valor: r.VEd, dec: 2, tol: 0.015,
+        formula: "V<sub>Ed</sub> = π·M<sub>Ed</sub> / L", sustitucion: `π·${fmt(r.MEd, 2)} / ${fmt(L2 / 1000, 2)} = ${fmt(r.VEd, 2)} kN`, ref: "EN 1993-1-1 Ec. (6.70)" }),
+      num({ titulo: "Momento local en el cordón junto a la presilla", simbolo: "M<sub>ch,Ed</sub>", unidad: "kNm", valor: r.Mch, dec: 2, tol: 0.015,
+        formula: "M<sub>ch,Ed</sub> = V<sub>Ed</sub>·a / 4", sustitucion: `${fmt(r.VEd, 2)}·${fmt(d.a, 2)} / 4 = ${fmt(r.Mch, 2)} kNm`, ref: "EN 1993-1-1 Figura 6.11" }),
+      ...pasosPandeoBarra(r.cordon, ch.A, ch.Iz, a, fy, "ch", "Cordón entre presillas"),
+      num({ titulo: "Cortante plástico de un cordón", simbolo: "V<sub>pl,Rd</sub>", unidad: "kN", valor: r.VplRd, dec: 0,
+        formula: "A<sub>v</sub> = 2·(b − t<sub>w</sub> − r)·t<sub>f</sub> ; V<sub>pl,Rd</sub> = A<sub>v</sub>·f<sub>y</sub> / (√3·γ<sub>M0</sub>)",
+        sustitucion: `A<sub>v</sub> = 2·(${ch.b} − ${ch.tw} − ${ch.r})·${ch.tf} = ${fmt(r.Av, 0)} mm² → ${fmt(r.VplRd, 0)} kN ; 0,5·V<sub>pl,Rd</sub> = ${fmt(r.VplRd / 2, 0)} > V<sub>Ed</sub>/2 → sin reducción`,
+        ref: "EN 1993-1-1 §6.2.10", nota: "El SX017 da 409 kN por un error aritmético; con su propia fórmula sale 204 kN. No cambia la conclusión." }),
+      num({ titulo: "Momento resistente del cordón (eje débil)", simbolo: "M<sub>z,Rd</sub>", unidad: "kNm", valor: r.MzRd, dec: 2,
+        formula: "M<sub>z,Rd</sub> = W<sub>pl,z</sub>·f<sub>y</sub> / γ<sub>M0</sub>", sustitucion: `${fmt(ch.Wplz / 1e3, 1)}·10³·${fy} = ${fmt(r.MzRd, 2)} kNm`, ref: "EN 1993-1-1 §6.2.5" }),
+      num({ titulo: "Coeficiente de interacción", simbolo: "k<sub>zz</sub>", unidad: "", valor: r.kzz, dec: 2, tol: 0.015,
+        formula: "k<sub>zz</sub> = C<sub>mz</sub>[1 + (2λ̄<sub>z</sub> − 0,6)·n] ≤ C<sub>mz</sub>(1 + 1,4·n) ; C<sub>mz</sub> = 0,9",
+        sustitucion: `n = ${fmt(r.Nch, 1)}/${fmt(r.cordon.NbRd, 0)} = ${fmt(r.n, 3)} → k<sub>zz</sub> = ${fmt(r.kzz, 2)}`, ref: "EN 1993-1-1 Anexo B" }),
+      num({ titulo: "Interacción axil + flexión en el cordón", simbolo: "η<sub>ch</sub>", unidad: "", valor: r.interaccion, dec: 2, tol: 0.015,
+        formula: "N<sub>ch,Ed</sub>/N<sub>b,Rd</sub> + k<sub>zz</sub>·M<sub>ch,Ed</sub>/M<sub>z,Rd</sub> ≤ 1",
+        sustitucion: `${fmt(r.n, 3)} + ${fmt(r.kzz, 2)}·${fmt(r.Mch, 2)}/${fmt(r.MzRd, 2)} = ${fmt(r.interaccion, 2)} → ${ok(r.interaccion <= 1)}`, ref: "EN 1993-1-1 §6.3.3(4)" }),
+      num({ titulo: "Presilla: cortante", simbolo: "V<sub>b,Ed</sub>", unidad: "kN", valor: P.Vb, dec: 1, tol: 0.015,
+        formula: "V<sub>b,Ed</sub> = V<sub>Ed</sub>·a / h<sub>0</sub> ; V<sub>pl,Rd</sub> = l·t<sub>w</sub>·f<sub>y</sub>/√3",
+        sustitucion: `${fmt(r.VEd, 2)}·${fmt(a, 0)}/${fmt(h0, 1)} = ${fmt(P.Vb, 1)} kN ; V<sub>pl,Rd</sub> = ${d.l_pres}·${pr.tw}·${fy}/√3 = ${fmt(P.VplRd, 0)} kN → ${ok(P.Vb <= P.VplRd)}`, ref: "EN 1993-1-1 Figura 6.11" }),
+      num({ titulo: "Presilla: momento", simbolo: "M<sub>b,Ed</sub>", unidad: "kNm", valor: P.MEd, dec: 2, tol: 0.015,
+        formula: "M<sub>b,Ed</sub> = V<sub>Ed</sub>·a / 2 ; M<sub>pl,Rd</sub> = t<sub>w</sub>·l²/4·f<sub>y</sub>",
+        sustitucion: `${fmt(r.VEd, 2)}·${fmt(d.a, 2)}/2 = ${fmt(P.MEd, 2)} kNm ; M<sub>pl,Rd</sub> = ${fmt(P.MplRd, 1)} kNm → ${ok(P.MEd <= P.MplRd)}`,
+        nota: "Solo trabaja el alma de la U de la presilla, de longitud l." }),
+      num({ titulo: "Tracción en el cordón (otra combinación)", simbolo: "N<sub>t,Rd</sub>", unidad: "kN", valor: r.NtRd, dec: 0,
+        formula: "N<sub>t,Rd</sub> = 2·A<sub>ch</sub>·f<sub>y</sub> / γ<sub>M0</sub>", sustitucion: `2·${fmt(ch.A, 0)}·${fy} = ${fmt(r.NtRd, 0)} kN ; N<sub>Ed</sub> = ${d.NtEd} kN → ${ok(d.NtEd <= r.NtRd)}`, ref: "EN 1993-1-1 §6.2.3" }),
+    ];
+  },
+};
+
+TIPOS.barra_celosia = {
+  nombre: "Diagonal o montante de celosía (perfil U)",
+  campos: [
+    { k: "perfil", t: "lista", n: "Perfil", op: UPES },
+    { k: "acero", t: "acero", n: "Acero" },
+    { k: "L", t: "num", n: "Longitud entre nudos", u: "m" },
+    { k: "kplano", t: "num", n: "Coeficiente de longitud en el plano", u: "" },
+    { k: "NEd", t: "num", n: "Compresión de cálculo", u: "kN" },
+    { k: "NtEd", t: "num", n: "Tracción de cálculo", u: "kN" },
+  ],
+  pasos(d) {
+    const p = perfilU(d.perfil), m = ec3.acero(d.acero, p.tf), fy = m.fy, L = d.L * 1000;
+    const r1 = ec3.pandeoBarra(p.A, p.Iz, d.kplano * L, fy);
+    const r2 = ec3.pandeoBarra(p.A, p.Iy, L, fy);
+    const Nt = (p.A * fy) / 1000;
+    return [
+      info({ titulo: "Datos del perfil", simbolo: `A (${d.perfil})`, unidad: "mm²", valor: p.A, dec: 0, formula: "A, I<sub>y</sub>, I<sub>z</sub>",
+        sustitucion: `A = ${fmt(p.A / 100, 2)} cm² ; I<sub>y</sub> = ${fmt(p.Iy / 1e4, 1)} cm⁴ ; I<sub>z</sub> = ${fmt(p.Iz / 1e4, 1)} cm⁴ ; f<sub>y</sub> = ${fy} N/mm²` }),
+      num({ titulo: "Longitud de pandeo en el plano", simbolo: "L<sub>cr,z</sub>", unidad: "mm", valor: d.kplano * L, dec: 0,
+        formula: "L<sub>cr</sub> = 0,9·L (barras del alma, en el plano)", sustitucion: `${d.kplano}·${fmt(L, 0)} = ${fmt(d.kplano * L, 0)} mm`, ref: "EN 1993-1-1 Anexo BB.1.1",
+        nota: "En el plano la U flecta según su eje débil, porque el alma de la U queda en el plano de la celosía." }),
+      ...pasosPandeoBarra(r1, p.A, p.Iz, d.kplano * L, fy, "z", "En el plano"),
+      ...pasosPandeoBarra(r2, p.A, p.Iy, L, fy, "y", "Fuera del plano"),
+      num({ titulo: "Aprovechamiento a compresión", simbolo: "N<sub>Ed</sub>/N<sub>b,Rd</sub>", unidad: "", valor: d.NEd / Math.min(r1.NbRd, r2.NbRd), dec: 3, tol: 0.015,
+        formula: "N<sub>Ed</sub> / mín(N<sub>b,Rd,z</sub> ; N<sub>b,Rd,y</sub>) ≤ 1",
+        sustitucion: `${d.NEd} / ${fmt(Math.min(r1.NbRd, r2.NbRd), 0)} = ${fmt(d.NEd / Math.min(r1.NbRd, r2.NbRd), 3)} → ${d.NEd <= Math.min(r1.NbRd, r2.NbRd) ? "CUMPLE" : "NO CUMPLE"}` }),
+      num({ titulo: "Resistencia a tracción", simbolo: "N<sub>t,Rd</sub>", unidad: "kN", valor: Nt, dec: 0,
+        formula: "N<sub>t,Rd</sub> = A·f<sub>y</sub> / γ<sub>M0</sub>", sustitucion: `${fmt(p.A, 0)}·${fy} = ${fmt(Nt, 0)} kN ; N<sub>Ed</sub> = ${d.NtEd} kN → ${d.NtEd <= Nt ? "CUMPLE" : "NO CUMPLE"}`, ref: "EN 1993-1-1 §6.2.3" }),
+    ];
+  },
+};
+
+// ---------- Acciones CTE (DB SE-AE) ----------
+import * as cte from "./cte.js";
+
+TIPOS.viento_cubierta_cte = {
+  nombre: "Viento en cubierta a dos aguas (CTE DB SE-AE, Anejo D)",
+  norma: "CTE DB SE-AE",
+  campos: [
+    { k: "zona", t: "lista", n: "Zona eólica", op: ["A", "B", "C"] },
+    { k: "grado", t: "lista", n: "Grado de aspereza", op: ["I", "II", "III", "IV", "V"] },
+    { k: "d", t: "num", n: "Luz de la nave d", u: "m" },
+    { k: "b", t: "num", n: "Longitud de la nave b", u: "m" },
+    { k: "hp", t: "num", n: "Altura de pilares", u: "m" },
+    { k: "pendiente", t: "num", n: "Pendiente de la cubierta", u: "%" },
+  ],
+  pasos(d) {
+    const alfa = (Math.atan(d.pendiente / 100) * 180) / Math.PI;
+    const r = cte.vientoCubiertaCTE({ d: d.d, b: d.b, hp: d.hp, alfa, zona: d.zona, grado: d.grado });
+    const A = cte.ASPEREZA[d.grado];
+    const cp = (titulo, sim, zona, area, caso, nota) => {
+      const c = cte.cpeCubierta(alfa, zona, area, caso);
+      return num({ titulo, simbolo: sim, unidad: "", valor: c.valor, dec: 2, tol: 0.02,
+        formula: area < 10 ? "c<sub>pe</sub> = c<sub>pe,1</sub> + (c<sub>pe,10</sub> − c<sub>pe,1</sub>)·log₁₀A, e interpolación lineal en la pendiente" : "A ≥ 10 m² → c<sub>pe,10</sub>; interpolación lineal en la pendiente",
+        sustitucion: `A = ${fmt(area, 2)} m² ; ${c.p0}° → ${fmt(c.v0, 2)} ; ${c.p1}° → ${fmt(c.v1, 2)} ; α = ${fmt(alfa, 2)}° → c<sub>pe</sub> = ${fmt(c.valor, 2)}`,
+        ref: caso === "longitudinal" ? "DB SE-AE Tabla D.4 b)" : "DB SE-AE Tabla D.4 a)", nota });
+    };
+    const q = (titulo, sim, c, int, nota) => {
+      const n = r.neto(c), v = int === "S" ? n.conSuccionInt : n.conPresionInt, qi = int === "S" ? r.qeiS : r.qeiP;
+      return num({ titulo, simbolo: sim, unidad: "kN/m²", valor: v, dec: 2, tol: 0.02,
+        formula: "q<sub>e</sub> = q<sub>b</sub>·C<sub>e</sub>·c<sub>pe</sub> − q<sub>b</sub>·C<sub>ei</sub>·c<sub>pi</sub>  (+ = hacia la cubierta)",
+        sustitucion: `${fmt(r.qb, 2)}·${fmt(r.ex.Ce, 2)}·(${fmt(c, 2)}) ${qi >= 0 ? "+" : "−"} ${fmt(Math.abs(qi), 2)} = ${fmt(v, 2)} kN/m²`, nota });
+    };
+    return [
+      num({ titulo: "Pendiente de la cubierta", simbolo: "α", unidad: "°", valor: alfa, dec: 2, formula: "α = arctg(pendiente)", sustitucion: `arctg(${fmt(d.pendiente / 100, 2)}) = ${fmt(alfa, 2)}°` }),
+      num({ titulo: "Altura de cumbrera", simbolo: "h", unidad: "m", valor: r.h, dec: 2, formula: "h = h<sub>pilar</sub> + (d/2)·tg α", sustitucion: `${d.hp} + ${fmt(d.d / 2, 2)}·${fmt(d.pendiente / 100, 2)} = ${fmt(r.h, 2)} m` }),
+      num({ titulo: "Presión dinámica del viento", simbolo: "q<sub>b</sub>", unidad: "kN/m²", valor: r.qb, dec: 2, tol: 0,
+        formula: "Zona A: 0,42 ; B: 0,45 ; C: 0,52 kN/m²", sustitucion: `Zona ${d.zona} → q<sub>b</sub> = ${fmt(r.qb, 2)} kN/m²`, ref: "DB SE-AE Anejo D.1" }),
+      num({ titulo: "Coeficiente de exposición en cumbrera", simbolo: "C<sub>e</sub>", unidad: "", valor: r.ex.Ce, dec: 2, tol: 0.015,
+        formula: "F = k·ln(máx(z, Z)/L) ; C<sub>e</sub> = F·(F + 7k)",
+        sustitucion: `Grado ${d.grado}: k = ${A.k}, L = ${A.L}, Z = ${A.Z} ; F = ${A.k}·ln(${fmt(Math.max(r.h, A.Z), 2)}/${A.L}) = ${fmt(r.ex.F, 3)} → C<sub>e</sub> = ${fmt(r.ex.Ce, 3)}`,
+        ref: "DB SE-AE Anejo D.2, Tabla D.2", nota: "Con la tabla 3.3 se obtiene prácticamente lo mismo." }),
+      num({ titulo: "Viento transversal: parámetro e", simbolo: "e", unidad: "m", valor: r.e1, dec: 2, formula: "e = mín(b ; 2h)", sustitucion: `mín(${d.b} ; 2·${fmt(r.h, 2)}) = ${fmt(r.e1, 2)} m → e/10 = ${fmt(r.e1 / 10, 2)} m ; e/4 = ${fmt(r.e1 / 4, 2)} m`, ref: "DB SE-AE Figura D.4" }),
+      num({ titulo: "Área de la zona F (esquina)", simbolo: "A<sub>F</sub>", unidad: "m²", valor: r.AT.F, dec: 2, formula: "A<sub>F</sub> = (e/10)·(e/4)", sustitucion: `${fmt(r.e1 / 10, 2)}·${fmt(r.e1 / 4, 2)} = ${fmt(r.AT.F, 2)} m² (G = ${fmt(r.AT.G, 1)} ; H = I = ${fmt(r.AT.H, 1)} ; J = ${fmt(r.AT.J, 1)} m²)` }),
+      cp("V1 (presión exterior), zona G", "c<sub>pe,G</sub> (V1)", "G", r.AT.G, "presion", "Segunda fila de la tabla: el caso de presión en el faldón de barlovento."),
+      cp("V1 (presión exterior), zona J", "c<sub>pe,J</sub> (V1)", "J", r.AT.J, "presion"),
+      cp("V2 (succión exterior), zona F", "c<sub>pe,F</sub> (V2)", "F", r.AT.F, "succion", "La zona F tiene menos de 10 m²: se interpola con el logaritmo del área."),
+      cp("V2 (succión exterior), zona G", "c<sub>pe,G</sub> (V2)", "G", r.AT.G, "succion"),
+      cp("V2 (succión exterior), zona J", "c<sub>pe,J</sub> (V2)", "J", r.AT.J, "succion"),
+      num({ titulo: "Viento longitudinal: parámetro e", simbolo: "e<sub>90</sub>", unidad: "m", valor: r.e2, dec: 2, formula: "e = mín(b' ; 2h), con b' = luz d (ancho frente al viento)", sustitucion: `mín(${d.d} ; 2·${fmt(r.h, 2)}) = ${fmt(r.e2, 2)} m ; A<sub>F</sub> = ${fmt(r.AL.F, 2)} m² ; A<sub>G</sub> = ${fmt(r.AL.G, 2)} m²` }),
+      cp("V3 (longitudinal), zona F", "c<sub>pe,F</sub> (V3)", "F", r.AL.F, "longitudinal"),
+      cp("V3 (longitudinal), zona H", "c<sub>pe,H</sub> (V3)", "H", r.AL.H, "longitudinal"),
+      num({ titulo: "Coeficiente de exposición de los huecos", simbolo: "C<sub>ei</sub>", unidad: "", valor: r.exi.Ce, dec: 2, tol: 0.015,
+        formula: "C<sub>e</sub> a la altura media de los huecos, z = 2/3·h<sub>pilar</sub>", sustitucion: `z = ${fmt(r.zi, 2)} m → F = ${fmt(r.exi.F, 3)} → C<sub>ei</sub> = ${fmt(r.exi.Ce, 2)}` }),
+      num({ titulo: "Succión interior (huecos a sotavento)", simbolo: "q<sub>ei,s</sub>", unidad: "kN/m²", valor: r.qeiS, dec: 2, tol: 0.02,
+        formula: `c<sub>pi</sub> = ${fmt(r.cpi.succion, 2)} (h/d ≤ 1, todos los huecos en zona de succión) ; q<sub>ei</sub> = −q<sub>b</sub>·C<sub>ei</sub>·c<sub>pi</sub>`,
+        sustitucion: `−${fmt(r.qb, 2)}·${fmt(r.exi.Ce, 2)}·(${fmt(r.cpi.succion, 2)}) = +${fmt(r.qeiS, 2)} kN/m² (empuja la cubierta hacia abajo)`, ref: "DB SE-AE Tabla 3.5" }),
+      num({ titulo: "Presión interior (huecos a barlovento)", simbolo: "q<sub>ei,p</sub>", unidad: "kN/m²", valor: r.qeiP, dec: 2, tol: 0.02,
+        formula: `c<sub>pi</sub> = +${fmt(r.cpi.presion, 2)} ; q<sub>ei</sub> = −q<sub>b</sub>·C<sub>ei</sub>·c<sub>pi</sub>`,
+        sustitucion: `−${fmt(r.qb, 2)}·${fmt(r.exi.Ce, 2)}·${fmt(r.cpi.presion, 2)} = ${fmt(r.qeiP, 2)} kN/m² (levanta la cubierta)`, ref: "DB SE-AE Tabla 3.5" }),
+      q("Máxima presión: V1, zona G, con succión interior", "q<sub>e,máx</sub>", r.V1.G, "S", "Valor para dimensionar las correas (zonas G, J y H; las esquinas F se refuerzan aparte)."),
+      q("Máxima succión: V2, zona G, con presión interior", "q<sub>e,mín</sub>", r.V2.G, "P"),
+      q("Succión en la esquina: V3, zona F, con presión interior", "q<sub>e,F</sub>", r.V3.F, "P", "Afecta a menos del 5 % de la cubierta; sirve para las correas y anclajes de las esquinas."),
+    ];
+  },
+};
+
+TIPOS.correa_cte = {
+  nombre: "Correa IPE continua: combinaciones CTE y flexión esviada",
+  norma: "CTE DB SE-AE y DB SE-A · γ<sub>M0</sub> = 1,05",
+  campos: [
+    { k: "perfil", t: "perfil", n: "Perfil de la correa" },
+    { k: "acero", t: "acero", n: "Acero" },
+    { k: "l", t: "num", n: "Separación entre pórticos l", u: "m" },
+    { k: "vanos", t: "num", n: "Número de vanos de la correa (1, 2, 3 o más)", u: "" },
+    { k: "n", t: "num", n: "Tramos entre tirantillas (1 = sin tirantillas)", u: "" },
+    { k: "d", t: "num", n: "Luz de la nave", u: "m" },
+    { k: "pendiente", t: "num", n: "Pendiente", u: "%" },
+    { k: "smax", t: "num", n: "Separación máxima entre correas", u: "m" },
+    { k: "g_cub", t: "num", n: "Peso de la cubierta", u: "kN/m²" },
+    { k: "g_correa", t: "num", n: "Peso propio de la correa", u: "kN/m" },
+    { k: "q_pres", t: "num", n: "Viento: presión máxima", u: "kN/m²" },
+    { k: "q_succ", t: "num", n: "Viento: succión máxima (negativa)", u: "kN/m²" },
+    { k: "nieve", t: "num", n: "Nieve", u: "kN/m²" },
+    { k: "mant", t: "num", n: "Sobrecarga de mantenimiento", u: "kN/m²" },
+  ],
+  pasos(d) {
+    const p = perfil(d.perfil), m = ec3.acero(d.acero, p.tf), fyd = m.fy / 1.05;
+    const a = Math.atan(d.pendiente / 100), sa = Math.sin(a), ca = Math.cos(a);
+    const faldon = d.d / 2 / ca, nv = Math.ceil(faldon / d.smax - 1e-9), s = faldon / nv;
+    const G = d.g_cub * s + d.g_correa, V1 = d.q_pres * s, V2 = d.q_succ * s, N = d.nieve * s * ca, M = d.mant * s * ca;
+    const Gy = G * sa, Gz = G * ca, Ny = N * sa, Nz = N * ca, My_ = M * sa, Mz_ = M * ca;
+    const combos = [
+      ["I (V1FN1)", 1.35 * Gy + 0.75 * Ny, 1.35 * Gz + 1.5 * V1 + 0.75 * Nz, Gz + V1 + 0.5 * Nz],
+      ["II (V2FN1)", 1.35 * Gy + 0.75 * Ny, 1.35 * Gz + 1.5 * V2 + 0.75 * Nz, Gz + V2 + 0.5 * Nz],
+      ["III (N1V1F)", 1.35 * Gy + 1.5 * Ny, 1.35 * Gz + 0.9 * V1 + 1.5 * Nz, Gz + Nz + 0.6 * V1],
+      ["IV (N1V2F)", 1.35 * Gy + 1.5 * Ny, 1.35 * Gz + 0.9 * V2 + 1.5 * Nz, Gz + Nz + 0.6 * V2],
+      ["V (M)", 1.35 * Gy + 1.5 * My_, 1.35 * Gz + 1.5 * Mz_, Gz + Mz_],
+      ["VI (V2FN0)", 0.8 * Gy, 0.8 * Gz + 1.5 * V2, Gz + V2],
+    ];
+    const pes = combos.reduce((x, c) => (Math.abs(c[2]) > Math.abs(x[2]) ? c : x));
+    const els = combos.reduce((x, c) => (Math.abs(c[3]) > Math.abs(x[3]) ? c : x));
+    const k = cte.coefCorrea(d.vanos, d.n), k1n = cte.coefCorrea(d.vanos, 1);
+    const qz = pes[2], qy = pes[1];
+    const MyEd = k.k1 * Math.abs(qz) * d.l ** 2, MzEd = k.k2 * Math.abs(qy) * (d.l / d.n) ** 2, Mz1 = k1n.k2 * Math.abs(qy) * d.l ** 2;
+    const Av = p.h * p.tw, Vpl = (Av * fyd) / Math.sqrt(3) / 1000, VEd = k.kv * Math.abs(qz) * d.l;
+    const Mply = (p.Wply * fyd) / 1e6, Mplz = (p.Wplz * fyd) / 1e6;
+    const eta = MyEd / Mply + MzEd / Mplz, eta1 = MyEd / Mply + Mz1 / Mplz;
+    const flecha = (k.k3 * Math.abs(els[3]) * d.l ** 4) / (p.Iy / 1e4);
+    const R = k.k4 * Math.abs(qz) * d.l;
+    const ok = (x) => (x ? "CUMPLE" : "NO CUMPLE");
+    return [
+      num({ titulo: "Separación entre correas", simbolo: "s", unidad: "m", valor: s, dec: 2,
+        formula: "faldón = (d/2)/cos α ; nº de vanos = ⌈faldón/s<sub>máx</sub>⌉ ; s = faldón / nº", sustitucion: `faldón = ${fmt(d.d / 2, 2)}/cos ${fmt((a * 180) / Math.PI, 2)}° = ${fmt(faldon, 2)} m → ${nv} vanos → s = ${fmt(s, 2)} m` }),
+      num({ titulo: "Carga permanente por metro", simbolo: "G", unidad: "kN/m", valor: G, dec: 2, formula: "G = g<sub>cub</sub>·s + peso propio", sustitucion: `${d.g_cub}·${fmt(s, 2)} + ${d.g_correa} = ${fmt(G, 2)} kN/m` }),
+      num({ titulo: "Viento de succión por metro", simbolo: "V2", unidad: "kN/m", valor: V2, dec: 2, formula: "V2 = q<sub>e</sub>·s (perpendicular al faldón)", sustitucion: `${d.q_succ}·${fmt(s, 2)} = ${fmt(V2, 2)} kN/m ; presión V1 = ${fmt(V1, 2)} kN/m` }),
+      num({ titulo: "Nieve por metro de correa", simbolo: "N1", unidad: "kN/m", valor: N, dec: 2, formula: "N1 = q<sub>n</sub>·s·cos α (la nieve se da por m² en planta)", sustitucion: `${d.nieve}·${fmt(s, 2)}·${fmt(ca, 3)} = ${fmt(N, 2)} kN/m ; mantenimiento M = ${fmt(M, 2)} kN/m`, ref: "DB SE-AE §3.5" }),
+      info({ titulo: "Combinaciones ELU (q<sub>z</sub>, perpendicular al faldón)", simbolo: "q<sub>z</sub>", unidad: "kN/m", valor: qz, dec: 2,
+        formula: "γ<sub>G</sub> = 1,35 (0,80 si es favorable) ; γ<sub>Q</sub> = 1,50 ; ψ₀ viento = 0,6 ; ψ₀ nieve = 0,5 ; el mantenimiento no se combina",
+        sustitucion: combos.map((c) => `${c[0]}: ${fmt(c[2], 2)}`).join(" ; "), ref: "DB SE Tabla 4.1 y 4.2" }),
+      num({ titulo: "Carga pésima perpendicular al faldón", simbolo: "q<sub>z,Ed</sub>", unidad: "kN/m", valor: qz, dec: 2, tol: 0.015,
+        formula: "La combinación de mayor valor absoluto", sustitucion: `Comb. ${pes[0]}: q<sub>z</sub> = ${fmt(qz, 2)} kN/m ; q<sub>y</sub> = ${fmt(qy, 2)} kN/m`,
+        nota: "Con succión gobierna 0,80·G + 1,50·V2: el peso propio ayuda y no se suma nieve." }),
+      num({ titulo: "Momento en el plano del alma", simbolo: "M<sub>y,Ed</sub>", unidad: "kNm", valor: MyEd, dec: 2, tol: 0.015,
+        formula: "M<sub>y</sub> = k₁·q<sub>z</sub>·l²", sustitucion: `${k.k1}·${fmt(Math.abs(qz), 2)}·${d.l}² = ${fmt(MyEd, 2)} kNm`, ref: "Formulario 09, Anejo 13" }),
+      num({ titulo: "Momento en el plano del faldón sin tirantillas", simbolo: "M<sub>z,Ed</sub> (n=1)", unidad: "kNm", valor: Mz1, dec: 2, tol: 0.03,
+        formula: "M<sub>z</sub> = k₂·q<sub>y</sub>·l²", sustitucion: `${k1n.k2}·${fmt(Math.abs(qy), 2)}·${d.l}² = ${fmt(Mz1, 2)} kNm` }),
+      num({ titulo: "Resistencia plástica a cortante", simbolo: "V<sub>pl,Rd</sub>", unidad: "kN", valor: Vpl, dec: 1,
+        formula: "A<sub>v</sub> = h·t<sub>w</sub> ; V<sub>pl,Rd</sub> = A<sub>v</sub>·f<sub>yd</sub>/√3 ; f<sub>yd</sub> = f<sub>y</sub>/1,05",
+        sustitucion: `${p.h}·${fmt(p.tw, 1)} = ${fmt(Av, 0)} mm² → ${fmt(Vpl, 1)} kN ; V<sub>Ed</sub> = ${fmt(VEd, 2)} kN < 0,5·V<sub>pl,Rd</sub> → sin interacción`, ref: "DB SE-A §6.2.4" }),
+      num({ titulo: "Momento plástico eje fuerte", simbolo: "M<sub>pl,y,Rd</sub>", unidad: "kNm", valor: Mply, dec: 2,
+        formula: "M<sub>pl,y</sub> = W<sub>pl,y</sub>·f<sub>yd</sub>", sustitucion: `${fmt(p.Wply / 1e3, 1)}·10³·${m.fy}/1,05 = ${fmt(Mply, 2)} kNm ; M<sub>pl,z</sub> = ${fmt(p.Wplz / 1e3, 1)}·10³·${m.fy}/1,05 = ${fmt(Mplz, 2)} kNm`, ref: "DB SE-A §6.2.6" }),
+      num({ titulo: "Flexión esviada sin tirantillas", simbolo: "η<sub>1</sub>", unidad: "", valor: eta1, dec: 2, tol: 0.02,
+        formula: "M<sub>y,Ed</sub>/M<sub>pl,y</sub> + M<sub>z,Ed</sub>/M<sub>pl,z</sub> ≤ 1", sustitucion: `${fmt(MyEd / Mply, 2)} + ${fmt(Mz1 / Mplz, 2)} = ${fmt(eta1, 2)} → ${ok(eta1 <= 1)}`, ref: "DB SE-A §6.2.8" }),
+      num({ titulo: `Flexión esviada con ${d.n > 1 ? d.n + " tramos de tirantillas" : "la disposición dada"}`, simbolo: "η", unidad: "", valor: eta, dec: 2, tol: 0.02,
+        formula: "M<sub>z</sub> = k₂·q<sub>y</sub>·(l/n)²", sustitucion: `M<sub>z</sub> = ${k.k2}·${fmt(Math.abs(qy), 2)}·(${d.l}/${d.n})² = ${fmt(MzEd, 2)} kNm → ${fmt(MyEd / Mply, 2)} + ${fmt(MzEd / Mplz, 2)} = ${fmt(eta, 2)} → ${ok(eta <= 1)}`,
+        nota: "Las tirantillas acortan la luz de la correa en el plano del faldón." }),
+      num({ titulo: "Carga característica pésima (ELS)", simbolo: "q<sub>z,k</sub>", unidad: "kN/m", valor: Math.abs(els[3]), dec: 2, tol: 0.015,
+        formula: "Combinación característica: G + Q<sub>k,1</sub> + Σψ₀·Q<sub>k,i</sub>", sustitucion: combos.map((c) => `${c[0]}: ${fmt(c[3], 2)}`).join(" ; "), ref: "DB SE §4.3.2" }),
+      num({ titulo: "Flecha máxima", simbolo: "δ<sub>máx</sub>", unidad: "cm", valor: flecha, dec: 2, tol: 0.02,
+        formula: "δ ≈ k₃·q<sub>z,k</sub>·l⁴ / I<sub>y</sub> (q en kN/m, l en m, I<sub>y</sub> en cm⁴)", sustitucion: `${k.k3}·${fmt(Math.abs(els[3]), 2)}·${d.l}⁴ / ${fmt(p.Iy / 1e4, 0)} = ${fmt(flecha, 2)} cm ; l/300 = ${fmt((d.l * 100) / 300, 2)} cm → ${ok(flecha <= (d.l * 100) / 300 + 0.005)}`,
+        nota: "El apunte original escribe I = 541 cm⁴ (IPE 140) pero opera con 318 cm⁴, el del IPE 120." }),
+      num({ titulo: "Fuerza de arranque en el anclaje", simbolo: "R", unidad: "kN", valor: R, dec: 2, tol: 0.015,
+        formula: "R = k₄·q<sub>z</sub>·l (reacción en el apoyo interior)", sustitucion: `${k.k4}·${fmt(Math.abs(qz), 2)}·${d.l} = ${fmt(R, 2)} kN` }),
+    ];
+  },
+};
+
+TIPOS.viento_pilares_cte = {
+  nombre: "Viento en pilares laterales de nave y esfuerzos en la base (CTE)",
+  norma: "CTE DB SE-AE y DB SE-A · γ<sub>M0</sub> = 1,05",
+  campos: [
+    { k: "zona", t: "lista", n: "Zona eólica", op: ["A", "B", "C"] },
+    { k: "grado", t: "lista", n: "Grado de aspereza", op: ["I", "II", "III", "IV", "V"] },
+    { k: "d", t: "num", n: "Luz de la nave d", u: "m" },
+    { k: "b", t: "num", n: "Longitud de la nave b", u: "m" },
+    { k: "hp", t: "num", n: "Altura de pilares", u: "m" },
+    { k: "pendiente", t: "num", n: "Pendiente de la cubierta", u: "%" },
+    { k: "Sp", t: "num", n: "Separación entre pórticos", u: "m" },
+    { k: "perfil", t: "perfil", n: "Perfil del pilar" },
+    { k: "acero", t: "acero", n: "Acero" },
+    { k: "R", t: "num", n: "Reacción vertical de la cercha (mayorada)", u: "kN" },
+  ],
+  pasos(d) {
+    const alfa = (Math.atan(d.pendiente / 100) * 180) / Math.PI;
+    const r = cte.vientoPilaresCTE({ d: d.d, b: d.b, hp: d.hp, alfa, zona: d.zona, grado: d.grado, Sp: d.Sp });
+    const [c1, c3, c4] = r.combos, P = r.pes;
+    const p = perfil(d.perfil), m = ec3.acero(d.acero, p.tf), fyd = m.fy / 1.05;
+    const MEd = Math.max(Math.abs(P.Mf), Math.abs(P.Md)), VEd = Math.abs(Math.abs(P.Mf) >= Math.abs(P.Md) ? P.Vf : P.Vd);
+    const NEd = d.R + 1.35 * (p.masa * 9.81 / 1000) * d.hp;
+    const Av = p.A - 2 * p.b * p.tf + (p.tw + 2 * p.r) * p.tf, Vpl = (Av * fyd) / Math.sqrt(3) / 1000;
+    const Aw = (p.h - 2 * p.tf - 2 * p.r) * p.tw, Nplw = (Aw * fyd) / 1000;
+    const Mpl = (p.Wply * fyd) / 1e6;
+    const ok = (x) => (x ? "CUMPLE" : "NO CUMPLE");
+    const A = cte.ASPEREZA[d.grado];
+    const combo = (c) => `V<sub>pf</sub> = ${fmt(c.Vpf, 2)} ; V<sub>pd</sub> = ${fmt(c.Vpd, 2)} kN/m²`;
+    return [
+      num({ titulo: "Coeficiente de exposición a la altura del pilar", simbolo: "C<sub>e</sub>", unidad: "", valor: r.ex.Ce, dec: 2, tol: 0.015,
+        formula: "F = k·ln(máx(z, Z)/L) ; C<sub>e</sub> = F·(F + 7k), con z = h<sub>pilar</sub>",
+        sustitucion: `F = ${A.k}·ln(${fmt(Math.max(d.hp, A.Z), 2)}/${A.L}) = ${fmt(r.ex.F, 3)} → C<sub>e</sub> = ${fmt(r.ex.Ce, 2)}`, ref: "DB SE-AE Anejo D.2" }),
+      num({ titulo: "Esbeltez de la nave frente al viento transversal", simbolo: "h/d", unidad: "", valor: r.hd, dec: 2, formula: "h = altura de cumbrera ; d = luz", sustitucion: `${fmt(r.cub.h, 2)} / ${d.d} = ${fmt(r.hd, 2)}` }),
+      num({ titulo: "Pilar frontal (barlovento): zona D", simbolo: "c<sub>pe,D</sub>", unidad: "", valor: r.cD, dec: 2, tol: 0.02,
+        formula: "A ≥ 10 m² ; interpolación lineal entre h/d ≤ 0,25 (0,7) y h/d = 1 (0,8)", sustitucion: `h/d = ${fmt(r.hd, 2)} → c<sub>pe,D</sub> = ${fmt(r.cD, 2)}`, ref: "DB SE-AE Tabla D.1" }),
+      num({ titulo: "Pilar dorsal (sotavento): zona E", simbolo: "c<sub>pe,E</sub>", unidad: "", valor: r.cE, dec: 2, tol: 0.02,
+        formula: "Interpolación entre h/d ≤ 0,25 (−0,3) y h/d = 1 (−0,5)", sustitucion: `c<sub>pe,E</sub> = ${fmt(r.cE, 2)}`, ref: "DB SE-AE Tabla D.1" }),
+      num({ titulo: "Viento longitudinal (V3): pilares laterales en zona B", simbolo: "c<sub>pe,B</sub>", unidad: "", valor: r.cB, dec: 2, tol: 0.02,
+        formula: "Zona B con A ≥ 10 m²", sustitucion: `c<sub>pe,B</sub> = ${fmt(r.cB, 2)}`, ref: "DB SE-AE Tabla D.1",
+        nota: "Los pilares de esquina del hastial caen en la zona A, con más succión: se calculan aparte." }),
+      num({ titulo: "Combinación 1 (V1, succión interior): pilar frontal", simbolo: "V<sub>pf,1</sub>", unidad: "kN/m²", valor: c1.Vpf, dec: 2, tol: 0.02,
+        formula: "V<sub>pf</sub> = q<sub>b</sub>·C<sub>e</sub>·c<sub>pe,D</sub> − q<sub>b</sub>·C<sub>ei</sub>·c<sub>pi</sub>", sustitucion: `${fmt(r.qb, 2)}·${fmt(r.ex.Ce, 2)}·${fmt(r.cD, 2)} + ${fmt(r.iS, 2)} = ${fmt(c1.Vpf, 2)} kN/m² ; dorsal: ${fmt(c1.Vpd, 2)} kN/m²`,
+        nota: "Positivo: el viento empuja en su sentido (hacia dentro en el frontal, hacia fuera en el dorsal)." }),
+      num({ titulo: "Combinación 3 (V1, presión interior): pilar dorsal", simbolo: "V<sub>pd,3</sub>", unidad: "kN/m²", valor: c3.Vpd, dec: 2, tol: 0.02,
+        formula: "V<sub>pd</sub> = q<sub>b</sub>·C<sub>e</sub>·c<sub>pe,E</sub> − q<sub>b</sub>·C<sub>ei</sub>·c<sub>pi</sub>", sustitucion: `${fmt(r.qb, 2)}·${fmt(r.ex.Ce, 2)}·(${fmt(r.cE, 2)}) ${fmt(r.iP, 2)} = ${fmt(c3.Vpd, 2)} kN/m² ; frontal: ${fmt(c3.Vpf, 2)} kN/m²` }),
+      num({ titulo: "Combinación 4 (V3, presión interior)", simbolo: "V<sub>p,4</sub>", unidad: "kN/m²", valor: c4.Vpf, dec: 2, tol: 0.02,
+        formula: "V = q<sub>b</sub>·C<sub>e</sub>·c<sub>pe,B</sub> − q<sub>b</sub>·C<sub>ei</sub>·c<sub>pi</sub> (igual en ambos pilares)", sustitucion: `${fmt(r.qb, 2)}·${fmt(r.ex.Ce, 2)}·(${fmt(r.cB, 2)}) ${fmt(r.iP, 2)} = ${fmt(c4.Vpf, 2)} kN/m²` }),
+      num({ titulo: "Combinación 1: reacción del dintel", simbolo: "X", unidad: "kN", valor: c1.X, dec: 2, tol: 0.02,
+        formula: "X = (3·S<sub>p</sub>·h/16)·(V<sub>pf,d</sub> + V<sub>pd,d</sub>), con V<sub>d</sub> = 1,5·V",
+        sustitucion: `(3·${d.Sp}·${d.hp}/16)·(${fmt(1.5 * c1.Vpf, 3)} + ${fmt(1.5 * c1.Vpd, 3)}) = ${fmt(c1.X, 2)} kN`, ref: "Pilares empotrados, dintel infinitamente rígido",
+        nota: "Pórtico de dos pilares empotrados unidos por la cercha, que obliga a que las cabezas se desplacen igual." }),
+      num({ titulo: "Combinación 1: componente horizontal del viento en cubierta", simbolo: "C", unidad: "kN", valor: c1.C, dec: 2, tol: 0.02,
+        formula: "C = (V<sub>cf,d</sub> − V<sub>cd,d</sub>)·S<sub>p</sub>·f·sen α ; f = (d/2)/cos α", sustitucion: `(1,5·${fmt(c1.Vcf, 2)} − 1,5·${fmt(c1.Vcd, 2)})·${d.Sp}·${fmt(r.f, 2)}·sen ${fmt(alfa, 2)}° = ${fmt(c1.C, 2)} kN`,
+        nota: "V<sub>cf</sub> y V<sub>cd</sub> son las cargas netas en los faldones de barlovento y sotavento (zonas G y J)." }),
+      num({ titulo: "Combinación 1: momento en la base del pilar frontal", simbolo: "M<sub>Ed,y</sub>", unidad: "kNm", valor: c1.Mf, dec: 2, tol: 0.02,
+        formula: "M = [S<sub>p</sub>·h/16·(5V<sub>pf,d</sub> − 3V<sub>pd,d</sub>) + C/2]·h", sustitucion: `[${d.Sp}·${d.hp}/16·(5·${fmt(1.5 * c1.Vpf, 3)} − 3·${fmt(1.5 * c1.Vpd, 3)}) + ${fmt(c1.C, 2)}/2]·${d.hp} = ${fmt(c1.Mf, 2)} kNm` }),
+      num({ titulo: "Combinación 1: cortante en la base del pilar frontal", simbolo: "V<sub>Ed</sub>", unidad: "kN", valor: c1.Vf, dec: 2, tol: 0.02,
+        formula: "V = V<sub>pf,d</sub>·S<sub>p</sub>·h + C/2 − X", sustitucion: `${fmt(1.5 * c1.Vpf, 3)}·${d.Sp}·${d.hp} + ${fmt(c1.C / 2, 2)} − ${fmt(c1.X, 2)} = ${fmt(c1.Vf, 2)} kN` }),
+      info({ titulo: "Resumen de esfuerzos en la base", simbolo: "M<sub>máx</sub>", unidad: "kNm", valor: MEd, dec: 2,
+        formula: "Pilar frontal y dorsal en las tres combinaciones", sustitucion: r.combos.map((c) => `Comb. ${c.n}: M<sub>f</sub> = ${fmt(c.Mf, 1)}, V<sub>f</sub> = ${fmt(c.Vf, 1)} ; M<sub>d</sub> = ${fmt(c.Md, 1)}, V<sub>d</sub> = ${fmt(c.Vd, 1)}`).join("<br>"),
+        nota: `Gobierna la combinación ${P.n} (${P.txt}).` }),
+      num({ titulo: "Axil en la base", simbolo: "N<sub>Ed</sub>", unidad: "kN", valor: NEd, dec: 2, formula: "N<sub>Ed</sub> = R + 1,35·peso propio", sustitucion: `${d.R} + 1,35·${fmt(p.masa * 9.81 / 1000, 3)}·${d.hp} = ${fmt(NEd, 2)} kN` }),
+      num({ titulo: "Cortante plástico del pilar", simbolo: "V<sub>pl,Rd</sub>", unidad: "kN", valor: Vpl, dec: 1,
+        formula: "A<sub>v</sub> = A − 2b·t<sub>f</sub> + (t<sub>w</sub> + 2r)·t<sub>f</sub> ; V<sub>pl,Rd</sub> = A<sub>v</sub>·f<sub>yd</sub>/√3", sustitucion: `A<sub>v</sub> = ${fmt(Av, 0)} mm² → ${fmt(Vpl, 1)} kN ; V<sub>Ed</sub> = ${fmt(VEd, 2)} ≤ 0,5·V<sub>pl,Rd</sub> = ${fmt(Vpl / 2, 1)} → ${VEd <= Vpl / 2 ? "sin interacción" : "hay que reducir"}`, ref: "DB SE-A §6.2.8" }),
+      num({ titulo: "Resistencia a tracción del alma", simbolo: "N<sub>pl,w</sub>", unidad: "kN", valor: Nplw, dec: 1,
+        formula: "N<sub>pl,w</sub> = (h − 2t<sub>f</sub> − 2r)·t<sub>w</sub>·f<sub>yd</sub>", sustitucion: `${fmt(Aw, 0)}·${m.fy}/1,05 = ${fmt(Nplw, 1)} kN ; N<sub>Ed</sub> = ${fmt(NEd, 1)} ${NEd < Nplw / 2 ? "<" : "≥"} 0,5·N<sub>pl,w</sub> → ${NEd < Nplw / 2 ? "se desprecia el axil" : "hay que considerar el axil"}`, ref: "DB SE-A §6.2.8" }),
+      num({ titulo: "Aprovechamiento a flexión de la sección", simbolo: "M<sub>Ed</sub>/M<sub>pl,Rd</sub>", unidad: "", valor: MEd / Mpl, dec: 2, tol: 0.02,
+        formula: "M<sub>pl,Rd</sub> = W<sub>pl,y</sub>·f<sub>yd</sub>", sustitucion: `M<sub>pl,Rd</sub> = ${fmt(p.Wply / 1e3, 0)}·10³·${m.fy}/1,05 = ${fmt(Mpl, 2)} kNm → ${fmt(MEd, 2)}/${fmt(Mpl, 2)} = ${fmt(MEd / Mpl, 2)} → ${ok(MEd <= Mpl)}`,
+        nota: "Falta la comprobación de la barra a pandeo con flexión (L<sub>k,y</sub> = 2h, L<sub>k,z</sub> = 0,7h): puedes hacerla con el ejercicio de pilar a flexocompresión." }),
+    ];
+  },
+};
+
+TIPOS.union_cartela = {
+  nombre: "Unión articulada viga-pilar con cartela atornillada",
+  campos: [
+    { k: "viga", t: "perfil", n: "Viga" },
+    { k: "pilar", t: "perfil", n: "Pilar (cartela soldada a su ala)" },
+    { k: "acero", t: "acero", n: "Acero de viga, pilar y cartela" },
+    { k: "VEd", t: "num", n: "Cortante de cálculo VEd", u: "kN" },
+    { k: "hp", t: "num", n: "Altura de la cartela hp", u: "mm" },
+    { k: "bp", t: "num", n: "Ancho de la cartela bp", u: "mm" },
+    { k: "tp", t: "num", n: "Espesor de la cartela tp", u: "mm" },
+    { k: "tornillo", t: "lista", n: "Tornillo", op: ["M12", "M16", "M20", "M22", "M24", "M27", "M30"] },
+    { k: "grado", t: "lista", n: "Calidad", op: ["4.6", "5.6", "6.8", "8.8", "10.9"] },
+    { k: "n1", t: "num", n: "Número de tornillos (una fila vertical)", u: "" },
+    { k: "e1", t: "num", n: "Borde vertical de la cartela e1", u: "mm" },
+    { k: "p1", t: "num", n: "Separación entre tornillos p1", u: "mm" },
+    { k: "e2", t: "num", n: "Borde horizontal de la cartela e2", u: "mm" },
+    { k: "e2b", t: "num", n: "Extremo de la viga al tornillo e2,b", u: "mm" },
+    { k: "z", t: "num", n: "Brazo: cara del pilar a los tornillos z", u: "mm" },
+    { k: "a", t: "num", n: "Garganta de soldadura a", u: "mm" },
+  ],
+  pasos(d) {
+    const v = perfil(d.viga), m = ec3.acero(d.acero, Math.max(d.tp, v.tf)), t = un.tornillo(d.tornillo, d.grado);
+    const r = un.cartelaArticulada(v, t, { tp: d.tp, fu: m.fu }, { n1: d.n1, e1: d.e1, p1: d.p1, e2: d.e2, e2b: d.e2b, z: d.z }, m.fu);
+    const cw = un.COEF_SOLDADURA_CARTELA[d.acero] ?? 0.46, amin = cw * d.tp;
+    const ok = (x) => (x ? "CUMPLE" : "NO CUMPLE");
+    const grupo = (sim, Fv, Fh, V) => `${d.n1} / √[(1/${fmt(Fv, 2)})² + (${fmt(r.beta, 2)}·${d.n1}/${fmt(Fh, 2)})²] = ${fmt(V, 0)} kN`;
+    const gob = r.VRd === r.VRd1 ? "tornillos a cortante" : r.VRd === r.VRd2 ? "aplastamiento de la cartela" : "aplastamiento del alma de la viga";
+    return [
+      num({ titulo: "Garganta mínima de la soldadura", simbolo: "a<sub>mín</sub>", unidad: "mm", valor: amin, dec: 1,
+        formula: `a ≥ ${fmt(cw, 2)}·t<sub>p</sub>`, sustitucion: `${fmt(cw, 2)}·${d.tp} = ${fmt(amin, 1)} mm ; a = ${d.a} mm → ${ok(d.a >= amin)}`, ref: "SN017 §15",
+        nota: d.acero === "S235" ? "Asegura que la soldadura no rompa antes de que la unión gire." : "Coeficiente contrastado solo para S235: revisa el SN017 para otros aceros." }),
+      num({ titulo: "Excentricidad del grupo de tornillos", simbolo: "β", unidad: "", valor: r.beta, dec: 2,
+        formula: "Una fila vertical (n₂ = 1): α = 0 ; β = 6z / [n(n+1)p₁]", sustitucion: `6·${d.z} / (${d.n1}·${d.n1 + 1}·${d.p1}) = ${fmt(r.beta, 3)}`, ref: "SN017",
+        nota: "El cortante llega a los tornillos con una excentricidad z respecto a la cara del pilar: aparece un momento en el grupo." }),
+      num({ titulo: "Resistencia a cortante de un tornillo", simbolo: "F<sub>v,Rd</sub>", unidad: "kN", valor: r.FvRd, dec: 2,
+        formula: "F<sub>v,Rd</sub> = α<sub>v</sub>·f<sub>ub</sub>·A<sub>s</sub>/γ<sub>M2</sub>", sustitucion: `${t.av}·${t.fub}·${t.As}/1,25 = ${fmt(r.FvRd, 2)} kN`, ref: "EN 1993-1-8 Tabla 3.4" }),
+      num({ titulo: "Tornillos a cortante", simbolo: "V<sub>Rd,1</sub>", unidad: "kN", valor: r.VRd1, dec: 0,
+        formula: "V<sub>Rd,1</sub> = n·F<sub>v,Rd</sub> / √[(1 + αn)² + (βn)²]", sustitucion: `${d.n1}·${fmt(r.FvRd, 2)} / √[1 + (${fmt(r.beta, 2)}·${d.n1})²] = ${fmt(r.VRd1, 0)} kN`, ref: "SN017" }),
+      num({ titulo: "Cartela: aplastamiento vertical por tornillo", simbolo: "F<sub>b,Rd,ver</sub>", unidad: "kN", valor: r.FbPv, dec: 1, tol: 0.015,
+        formula: "α<sub>b</sub> = mín(e₁/3d₀ ; p₁/3d₀ − ¼ ; f<sub>ub</sub>/f<sub>u</sub> ; 1) ; k₁ = mín(2,8e₂/d₀ − 1,7 ; 2,5)",
+        sustitucion: `α<sub>b</sub> = ${fmt(r.cv.ab, 2)} ; k₁ = ${fmt(r.cv.k1, 2)} → ${fmt(r.cv.k1, 2)}·${fmt(r.cv.ab, 2)}·${m.fu}·${t.d}·${d.tp}/1,25 = ${fmt(r.FbPv, 1)} kN`, ref: "EN 1993-1-8 Tabla 3.4" }),
+      num({ titulo: "Cartela: aplastamiento horizontal por tornillo", simbolo: "F<sub>b,Rd,hor</sub>", unidad: "kN", valor: r.FbPh, dec: 1, tol: 0.015,
+        formula: "α<sub>b</sub> = mín(e₂/3d₀ ; f<sub>ub</sub>/f<sub>u</sub> ; 1) ; k₁ = mín(2,8e₁/d₀ − 1,7 ; 1,4p₁/d₀ − 1,7 ; 2,5)",
+        sustitucion: `α<sub>b</sub> = ${fmt(r.ch.ab, 2)} ; k₁ = ${fmt(r.ch.k1, 2)} → ${fmt(r.FbPh, 1)} kN` }),
+      num({ titulo: "Cartela a aplastamiento", simbolo: "V<sub>Rd,2</sub>", unidad: "kN", valor: r.VRd2, dec: 0,
+        formula: "V<sub>Rd,2</sub> = n / √[((1 + αn)/F<sub>b,ver</sub>)² + (βn/F<sub>b,hor</sub>)²]", sustitucion: grupo("", r.FbPv, r.FbPh, r.VRd2), ref: "SN017" }),
+      num({ titulo: "Alma de la viga: aplastamiento vertical por tornillo", simbolo: "F<sub>b,w,ver</sub>", unidad: "kN", valor: r.FbWv, dec: 1, tol: 0.015,
+        formula: "α<sub>b</sub> = mín(p₁/3d₀ − ¼ ; f<sub>ub</sub>/f<sub>u</sub> ; 1) ; k₁ = mín(2,8e<sub>2,b</sub>/d₀ − 1,7 ; 2,5)",
+        sustitucion: `α<sub>b</sub> = ${fmt(r.wv.ab, 2)} ; k₁ = ${fmt(r.wv.k1, 2)} → ${fmt(r.wv.k1, 2)}·${fmt(r.wv.ab, 2)}·${m.fu}·${t.d}·${fmt(v.tw, 1)}/1,25 = ${fmt(r.FbWv, 1)} kN`,
+        nota: "En el alma de la viga no hay borde vertical cerca: no interviene e₁." }),
+      num({ titulo: "Alma de la viga: aplastamiento horizontal por tornillo", simbolo: "F<sub>b,w,hor</sub>", unidad: "kN", valor: r.FbWh, dec: 1, tol: 0.015,
+        formula: "α<sub>b</sub> = mín(e<sub>2,b</sub>/3d₀ ; f<sub>ub</sub>/f<sub>u</sub> ; 1) ; k₁ = mín(1,4p₁/d₀ − 1,7 ; 2,5)", sustitucion: `α<sub>b</sub> = ${fmt(r.wh.ab, 2)} ; k₁ = ${fmt(r.wh.k1, 2)} → ${fmt(r.FbWh, 1)} kN` }),
+      num({ titulo: "Alma de la viga a aplastamiento", simbolo: "V<sub>Rd,8</sub>", unidad: "kN", valor: r.VRd8, dec: 0, formula: "Igual que V<sub>Rd,2</sub> con el alma de la viga", sustitucion: grupo("", r.FbWv, r.FbWh, r.VRd8), ref: "SN017" }),
+      num({ titulo: "Resistencia a cortante de la unión", simbolo: "V<sub>Rd</sub>", unidad: "kN", valor: r.VRd, dec: 0,
+        formula: "V<sub>Rd</sub> = mín(V<sub>Rd,1</sub> ; V<sub>Rd,2</sub> ; V<sub>Rd,8</sub>)", sustitucion: `= ${fmt(r.VRd, 0)} kN (gobierna ${gob}) ; V<sub>Ed</sub> = ${d.VEd} kN → ${ok(d.VEd <= r.VRd)}`,
+        nota: "El SX013 también calcula cortante en secciones bruta y neta, desgarro y pandeo de la cartela; en este caso ninguno gobierna." }),
+      opc({ titulo: "Ductilidad: ¿falla antes el aplastamiento que los tornillos?", simbolo: "Dúctil", valor: r.VRd < r.VRd1 ? "Sí" : "No", opciones: ["Sí", "No"],
+        formula: "V<sub>Rd</sub> < V<sub>Rd,1</sub> (tornillos a cortante)", sustitucion: `${fmt(r.VRd, 0)} ${r.VRd < r.VRd1 ? "<" : "≥"} ${fmt(r.VRd1, 0)} kN`, ref: "SN017",
+        nota: "El aplastamiento es un fallo dúctil; el corte de un tornillo es frágil." }),
+      num({ titulo: "Atado: tornillos a cortante", simbolo: "N<sub>Rd,u,1</sub>", unidad: "kN", valor: r.NRdu1, dec: 0,
+        formula: "N = n·α<sub>v</sub>·f<sub>ub</sub>·A<sub>s</sub>/γ<sub>M,u</sub> (γ<sub>M,u</sub> = 1,1)", sustitucion: `${d.n1}·${fmt(r.FvRdu, 1)} = ${fmt(r.NRdu1, 0)} kN`, ref: "SN018" }),
+      num({ titulo: "Atado: cartela a aplastamiento", simbolo: "N<sub>Rd,u,2</sub>", unidad: "kN", valor: r.NRdu2, dec: 0, tol: 0.015,
+        formula: "N = n·F<sub>b,hor</sub> con γ<sub>M,u</sub> = 1,1", sustitucion: `= ${fmt(r.NRdu2, 0)} kN` }),
+      num({ titulo: "Atado: alma de la viga a aplastamiento", simbolo: "N<sub>Rd,u,5</sub>", unidad: "kN", valor: r.NRdu5, dec: 0, tol: 0.015,
+        formula: "N = n·F<sub>b,w,hor</sub> con γ<sub>M,u</sub> = 1,1", sustitucion: `= ${fmt(r.NRdu5, 0)} kN → resistencia de atado = ${fmt(r.NRdu, 0)} kN` }),
+    ];
+  },
+};
+
+TIPOS.empalme_pilar = {
+  nombre: "Empalme de pilar sin contacto con platabandas atornilladas",
+  campos: [
+    { k: "superior", t: "perfil", n: "Pilar superior" },
+    { k: "inferior", t: "perfil", n: "Pilar inferior" },
+    { k: "acero", t: "acero", n: "Acero de pilares y platabandas" },
+    { k: "NG", t: "num", n: "Axil de cálculo por cargas permanentes", u: "kN" },
+    { k: "NQ", t: "num", n: "Axil de cálculo por cargas variables", u: "kN" },
+    { k: "M", t: "num", n: "Momento nominal de cálculo", u: "kNm" },
+    { k: "Nu", t: "num", n: "Fuerza de atado", u: "kN" },
+    { k: "tornillo", t: "lista", n: "Tornillo", op: ["M16", "M20", "M22", "M24", "M27", "M30"] },
+    { k: "grado", t: "lista", n: "Calidad", op: ["5.6", "8.8", "10.9"] },
+    { k: "bfp", t: "num", n: "Platabanda de ala: ancho", u: "mm" },
+    { k: "tfp", t: "num", n: "Platabanda de ala: espesor", u: "mm" },
+    { k: "nfp", t: "num", n: "Tornillos por platabanda de ala y lado", u: "" },
+    { k: "e1fp", t: "num", n: "Ala: e1", u: "mm" },
+    { k: "p1fp", t: "num", n: "Ala: p1", u: "mm" },
+    { k: "p1j", t: "num", n: "Paso a través de la junta p1,j", u: "mm" },
+    { k: "e2fp", t: "num", n: "Ala: e2", u: "mm" },
+    { k: "p2fp", t: "num", n: "Ala: p2", u: "mm" },
+    { k: "tpa", t: "num", n: "Espesor del forro de ala", u: "mm" },
+    { k: "bwp", t: "num", n: "Platabanda de alma: ancho", u: "mm" },
+    { k: "twp", t: "num", n: "Platabanda de alma: espesor", u: "mm" },
+    { k: "nwp", t: "num", n: "Tornillos por platabanda de alma y lado", u: "" },
+    { k: "e1wp", t: "num", n: "Alma: e1 de la platabanda", u: "mm" },
+    { k: "p1wp", t: "num", n: "Alma: p1", u: "mm" },
+    { k: "e2wp", t: "num", n: "Alma: e2", u: "mm" },
+    { k: "p2wp", t: "num", n: "Alma: p2", u: "mm" },
+    { k: "e1w", t: "num", n: "Extremo del pilar a la 1ª fila del alma", u: "mm" },
+  ],
+  pasos(d) {
+    const s = perfil(d.superior), m = ec3.acero(d.acero, s.tf), t = un.tornillo(d.tornillo, d.grado);
+    const fp = { b: d.bfp, t: d.tfp, e1: d.e1fp, p1: d.p1fp, p1j: d.p1j, e2: d.e2fp, p2: d.p2fp, n: d.nfp, filas: d.nfp / 2 };
+    const wp = { b: d.bwp, t: d.twp, e1: d.e1wp, p1: d.p1wp, p1j: d.p1j, e2: d.e2wp, p2: d.p2wp, n: d.nwp, filas: d.nwp / 2 };
+    const r = un.empalmePilar(s, t, fp, wp, { e1: d.e1w }, d.tpa, { fy: m.fy, fu: m.fu, eps: m.eps }, { NG: d.NG, NQ: d.NQ, M: d.M, Nu: d.Nu });
+    const ok = (x) => (x ? "CUMPLE" : "NO CUMPLE");
+    const pandeo = (pc, b, tt) => pc.compacta ? `p<sub>1,j</sub>/t = ${fmt(d.p1j / tt, 1)} ≤ 9ε → sin pandeo` :
+      `p<sub>1,j</sub>/t = ${fmt(d.p1j / tt, 1)} > 9ε = ${fmt(9 * m.eps, 1)} → L<sub>cr</sub> = 0,6·${d.p1j} = ${fmt(pc.Lcr, 0)} mm ; λ̄ = ${fmt(pc.lambda, 3)} ; χ = ${fmt(pc.chi, 3)} (curva c) → ${fmt(pc.chi, 3)}·${b}·${tt}·${m.fy} = ${fmt(pc.NRd, 0)} kN`;
+    return [
+      num({ titulo: "Compresión máxima en la platabanda del ala", simbolo: "N<sub>Ed,fp,c</sub>", unidad: "kN", valor: r.Nfc, dec: 0, tol: 0.015,
+        formula: "N<sub>Ed,fp,c</sub> = M<sub>Ed</sub>/h<sub>uc</sub> + (N<sub>Ed,G</sub> + N<sub>Ed,Q</sub>)·A<sub>f,uc</sub>/A<sub>uc</sub>",
+        sustitucion: `${d.M}/${fmt(s.h / 1000, 3)} + ${fmt(r.NEd, 0)}·${fmt(r.Af / 100, 2)}/${fmt(s.A / 100, 2)} = ${fmt(r.Nfc, 0)} kN`, ref: "SN023",
+        nota: "El SX018 divide por 260 mm (el ancho) en lugar del canto de 250 mm: da 719 kN." }),
+      num({ titulo: "Tracción en la platabanda del ala", simbolo: "N<sub>Ed,fp,t</sub>", unidad: "kN", valor: r.Nft, dec: 0, tol: 0.02,
+        formula: "N<sub>Ed,fp,t</sub> = M<sub>Ed</sub>/h<sub>uc</sub> − N<sub>Ed,G</sub>·A<sub>f,uc</sub>/A<sub>uc</sub> (solo permanentes)",
+        sustitucion: `${d.M}/${fmt(s.h / 1000, 3)} − ${d.NG}·${fmt(r.Af / 100, 2)}/${fmt(s.A / 100, 2)} = ${fmt(r.Nft, 0)} kN → ${r.Nft < 0 ? "no hay tracción" : "hay que comprobar la tracción"}` }),
+      num({ titulo: "Platabanda del ala a compresión", simbolo: "N<sub>Rd,fp,c</sub>", unidad: "kN", valor: r.pfp.NRd, dec: 0, tol: 0.02,
+        formula: "Si p<sub>1,j</sub>/t<sub>fp</sub> > 9ε se comprueba a pandeo con L<sub>cr</sub> = 0,6·p<sub>1,j</sub>", sustitucion: pandeo(r.pfp, d.bfp, d.tfp) + ` → ${ok(r.Nfc <= r.pfp.NRd)}`,
+        ref: "EN 1993-1-8 Tabla 3.3 nota 2", nota: "El SX018 toma χ = 1,0 y obtiene 1108 kN." }),
+      num({ titulo: "Factor por forro grueso", simbolo: "β<sub>p</sub>", unidad: "", valor: r.bp, dec: 2,
+        formula: "t<sub>pa</sub> > d/3 → β<sub>p</sub> = 9d/(8d + 3t<sub>pa</sub>) ≤ 1", sustitucion: `9·${t.d}/(8·${t.d} + 3·${d.tpa}) = ${fmt(r.bp, 3)}`, ref: "EN 1993-1-8 §3.6.1(12)" }),
+      num({ titulo: "Tornillo del ala a cortante", simbolo: "F<sub>v,Rd,fp</sub>", unidad: "kN", valor: r.FvFp, dec: 1,
+        formula: "F<sub>v,Rd</sub> = β<sub>p</sub>·α<sub>v</sub>·f<sub>ub</sub>·A<sub>s</sub>/γ<sub>M2</sub>", sustitucion: `${fmt(r.bp, 3)}·${t.av}·${t.fub}·${t.As}/1,25 = ${fmt(r.FvFp, 1)} kN`, ref: "EN 1993-1-8 Tabla 3.4" }),
+      num({ titulo: "Aplastamiento en la platabanda del ala (tornillo de extremo)", simbolo: "(F<sub>b,Rd</sub>)<sub>mín</sub>", unidad: "kN", valor: r.fpMin, dec: 0, tol: 0.015,
+        formula: "k₁·α<sub>b</sub>·f<sub>u</sub>·d·t/γ<sub>M2</sub> ; α<sub>b</sub> = e₁/3d₀ (extremo) o p₁/3d₀ − ¼ (interior)", sustitucion: `k₁ = ${fmt(r.k1fp, 2)} ; α<sub>b</sub> = ${fmt(d.e1fp / (3 * t.d0), 2)} → ${fmt(r.fpMin, 0)} kN ; interiores: ${fmt(r.fpMax, 0)} kN` }),
+      num({ titulo: "Grupo de tornillos de la platabanda del ala", simbolo: "V<sub>Rd,fp</sub>", unidad: "kN", valor: r.gFp.V, dec: 0, tol: 0.01,
+        formula: "F<sub>v</sub> ≥ F<sub>b,máx</sub> → ΣF<sub>b</sub> ; F<sub>b,mín</sub> ≤ F<sub>v</sub> < F<sub>b,máx</sub> → n·F<sub>b,mín</sub> ; F<sub>v</sub> < F<sub>b,mín</sub> → n·F<sub>v</sub>",
+        sustitucion: `Gobierna ${r.gFp.caso} = ${fmt(r.gFp.V, 0)} kN ; N<sub>Ed</sub> = ${fmt(r.Nfc, 0)} → ${ok(r.Nfc <= r.gFp.V)}`, ref: "EN 1993-1-8 §3.7" }),
+      num({ titulo: "Axil en una platabanda del alma", simbolo: "N<sub>Ed,wp</sub>", unidad: "kN", valor: r.Nwp, dec: 0,
+        formula: "N<sub>Ed,wp</sub> = N<sub>Ed</sub>·A<sub>w,uc</sub> / (2A<sub>uc</sub>)", sustitucion: `${fmt(r.NEd, 0)}·${fmt(r.Aw / 100, 2)}/(2·${fmt(s.A / 100, 2)}) = ${fmt(r.Nwp, 0)} kN` }),
+      num({ titulo: "Platabanda del alma a compresión", simbolo: "N<sub>Rd,wp,c</sub>", unidad: "kN", valor: r.pwp.NRd, dec: 0, tol: 0.015,
+        formula: "Igual que el ala, con t<sub>wp</sub>", sustitucion: pandeo(r.pwp, d.bwp, d.twp) + ` → ${ok(r.Nwp <= r.pwp.NRd)}` }),
+      num({ titulo: "Grupo de tornillos de la platabanda del alma", simbolo: "V<sub>Rd,wp</sub>", unidad: "kN", valor: r.gWp.V, dec: 0, tol: 0.01,
+        formula: "F<sub>v,Rd</sub> sin forro (β<sub>p</sub> = 1) frente a F<sub>b,Rd</sub> con t<sub>wp</sub>", sustitucion: `F<sub>v</sub> = ${fmt(r.FvW, 0)} ; F<sub>b</sub> = ${fmt(r.wpMin, 0)} / ${fmt(r.wpMax, 0)} kN (k₁ = ${fmt(r.k1wp, 2)}) → ${r.gWp.caso} = ${fmt(r.gWp.V, 0)} kN → ${ok(r.Nwp <= r.gWp.V)}` }),
+      num({ titulo: "Axil que pasa por el alma del pilar", simbolo: "N<sub>Ed,w</sub>", unidad: "kN", valor: r.Nw, dec: 0,
+        formula: "N<sub>Ed,w</sub> = N<sub>Ed</sub>·A<sub>w,uc</sub>/A<sub>uc</sub>", sustitucion: `${fmt(r.NEd, 0)}·${fmt(r.Aw / 100, 2)}/${fmt(s.A / 100, 2)} = ${fmt(r.Nw, 0)} kN` }),
+      num({ titulo: "Grupo de tornillos en el alma del pilar", simbolo: "V<sub>Rd,w</sub>", unidad: "kN", valor: r.gW.V, dec: 0, tol: 0.01,
+        formula: "Aplastamiento con t<sub>w,uc</sub> ; k₁ = mín(1,4p₂/d₀ − 1,7 ; 2,5)", sustitucion: `F<sub>b</sub> = ${fmt(r.wMin, 0)} / ${fmt(r.wMax, 0)} kN ; F<sub>v</sub> = ${fmt(r.FvW, 0)} kN → ${r.gW.caso} = ${fmt(r.gW.V, 0)} kN ; N<sub>Ed,w</sub> = ${fmt(r.Nw, 0)} → ${ok(r.Nw <= r.gW.V)}`,
+        ref: "SN023", nota: "Es el modo crítico del ejemplo (aprovechamiento 0,94)." }),
+      num({ titulo: "Atado: sección neta de una platabanda de ala", simbolo: "N<sub>net,u</sub>", unidad: "kN", valor: r.Nnet, dec: 0, tol: 0.01,
+        formula: "0,9·A<sub>net</sub>·f<sub>u</sub>/γ<sub>M,u</sub> ; A<sub>net</sub> = b·t − 2d₀·t", sustitucion: `A<sub>net</sub> = ${fmt(r.Anet, 0)} mm² → ${fmt(r.Nnet, 0)} kN ; n·F<sub>v,u</sub> = ${fmt(d.nfp * r.FvU, 0)} ; ΣF<sub>b,u</sub> = ${fmt(r.sumFbU, 0)} kN` }),
+      num({ titulo: "Resistencia de atado del empalme", simbolo: "N<sub>Rd,u</sub>", unidad: "kN", valor: r.NRdu, dec: 0, tol: 0.01,
+        formula: "N<sub>Rd,u</sub> = 2·mín(N<sub>net,u</sub> ; n·F<sub>v,Rd,u</sub> ; ΣF<sub>b,Rd,u</sub>) (solo platabandas de ala)", sustitucion: `2·${fmt(r.NRdufp, 0)} = ${fmt(r.NRdu, 0)} kN ; N<sub>Ed,u</sub> = ${d.Nu} kN → ${ok(d.Nu <= r.NRdu)}`, ref: "SN023" }),
+    ];
+  },
+};
+
+// ---------- Conformados en frío (EN 1993-1-3) ----------
+import * as cf from "./conformado.js";
+
+const CAMPOS_C = [
+  { k: "h", t: "num", n: "Altura total h", u: "mm" },
+  { k: "b1", t: "num", n: "Ancho del ala 1 b₁ (comprimida en flexión)", u: "mm" },
+  { k: "b2", t: "num", n: "Ancho del ala 2 b₂", u: "mm" },
+  { k: "c", t: "num", n: "Reborde c", u: "mm" },
+  { k: "r", t: "num", n: "Radio interior r", u: "mm" },
+  { k: "tnom", t: "num", n: "Espesor nominal tnom", u: "mm" },
+  { k: "t", t: "num", n: "Espesor del núcleo de acero t", u: "mm" },
+  { k: "fyb", t: "num", n: "Límite elástico básico fyb", u: "N/mm²" },
+];
+const NORMA_CF = "EN 1993-1-3 · γ<sub>M0</sub> = γ<sub>M1</sub> = 1,0";
+const ratio = (a, b) => `${fmt(a, 2)}/${fmt(b, 2)} = ${fmt(a / b, 3)}`;
+
+function pasosGeometriaC(d, g) {
+  return [
+    info({ titulo: "Dimensiones de la línea media: altura del alma", simbolo: "h<sub>p</sub>", unidad: "mm", valor: g.hp, dec: 1,
+      sustitucion: `h<sub>p</sub> = ${fmt(g.hp, 1)} ; b<sub>p1</sub> = ${fmt(g.bp1, 1)} ; b<sub>p2</sub> = ${fmt(g.bp2, 1)} ; c<sub>p</sub> = ${fmt(g.cp, 1)}`,
+      formula: "h<sub>p</sub> = h − t<sub>nom</sub> ; b<sub>p</sub> = b − t<sub>nom</sub> ; c<sub>p</sub> = c − t<sub>nom</sub>/2", ref: "EN 1993-1-3 §5.1",
+      nota: `Esquinas despreciables: r/t = ${fmt(d.r / d.t, 2)} ≤ 5 y r/b<sub>p</sub> = ${fmt(d.r / g.bp2, 2)} ≤ 0,10. Proporciones: b/t = ${fmt(d.b1 / d.t, 1)} ≤ 60 ; c/b = ${fmt(d.c / d.b1, 2)} entre 0,2 y 0,6.` }),
+    num({ titulo: "Área bruta", simbolo: "A<sub>br</sub>", unidad: "mm²", valor: g.Abr, dec: 0,
+      formula: "A<sub>br</sub> = t(2c<sub>p</sub> + b<sub>p1</sub> + b<sub>p2</sub> + h<sub>p</sub>)", sustitucion: `${d.t}·(2·${fmt(g.cp, 1)} + ${fmt(g.bp1, 1)} + ${fmt(g.bp2, 1)} + ${fmt(g.hp, 1)}) = ${fmt(g.Abr, 1)} mm²` }),
+  ];
+}
+
+function pasosRigidizador(r, bp, cp, t, eps, i = "") {
+  const n = i ? " " + i : "";
+  return [
+    num({ titulo: `Ala${n}: esbeltez de placa (interna, ψ = 1, k<sub>σ</sub> = 4)`, simbolo: `λ̄<sub>p,b${i}</sub>`, unidad: "", valor: r.lb, dec: 3,
+      formula: "λ̄<sub>p</sub> = (b<sub>p</sub>/t) / (28,4·ε·√k<sub>σ</sub>)", sustitucion: `(${fmt(bp, 1)}/${t}) / (28,4·${fmt(eps, 3)}·2) = ${fmt(r.lb, 3)}`, ref: "EN 1993-1-5 §4.4" }),
+    num({ titulo: `Ala${n}: factor de reducción`, simbolo: `ρ${i}`, unidad: "", valor: r.rho, dec: 3,
+      formula: "ρ = [λ̄<sub>p</sub> − 0,055(3 + ψ)] / λ̄<sub>p</sub>² ≤ 1", sustitucion: `(${fmt(r.lb, 3)} − 0,22)/${fmt(r.lb, 3)}² = ${fmt(r.rho, 3)} → b<sub>e1</sub> = b<sub>e2</sub> = ${fmt(r.be, 1)} mm` }),
+    num({ titulo: `Reborde${n}: esbeltez (voladizo, k<sub>σ</sub> = ${fmt(r.ks, 2)})`, simbolo: `λ̄<sub>p,c${i}</sub>`, unidad: "", valor: r.lc, dec: 3,
+      formula: "c<sub>p</sub>/b<sub>p</sub> ≤ 0,35 → k<sub>σ</sub> = 0,5 ; si no 0,5 + 0,83·∛(c<sub>p</sub>/b<sub>p</sub> − 0,35)²", sustitucion: `c<sub>p</sub>/b<sub>p</sub> = ${fmt(cp / bp, 3)} → (${fmt(cp, 1)}/${t}) / (28,4·${fmt(eps, 3)}·√${fmt(r.ks, 2)}) = ${fmt(r.lc, 3)}`,
+      ref: "EN 1993-1-3 §5.5.3.2(5a)", nota: `ρ = (λ̄ − 0,188)/λ̄² ≤ 1 → ρ = ${fmt(r.rhoc, 3)} ; c<sub>eff</sub> = ${fmt(r.ceff, 1)} mm` }),
+    num({ titulo: `Área del rigidizador de borde${n}`, simbolo: `A<sub>s${i}</sub>`, unidad: "mm²", valor: r.As, dec: 1,
+      formula: "A<sub>s</sub> = t(b<sub>e2</sub> + c<sub>eff</sub>)", sustitucion: `${t}·(${fmt(r.be, 1)} + ${fmt(r.ceff, 1)}) = ${fmt(r.As, 1)} mm²`, ref: "EN 1993-1-3 §5.5.3.2(6)" }),
+    num({ titulo: `Inercia del rigidizador${n}`, simbolo: `I<sub>s${i}</sub>`, unidad: "mm⁴", valor: r.Is, dec: 0, tol: 0.01,
+      formula: "Alrededor de su propio centro de gravedad, paralelo al ala", sustitucion: `b<sub>1</sub> (alma–centro del rigidizador) = ${fmt(r.b1, 2)} mm ; I<sub>s</sub> = ${fmt(r.Is, 0)} mm⁴` }),
+  ];
+}
+
+TIPOS.c_flexion = {
+  nombre: "Sección C con reborde conformada en frío a flexión: propiedades eficaces",
+  norma: NORMA_CF,
+  campos: CAMPOS_C,
+  pasos(d) {
+    const s = cf.seccionCFlexion(d), { ini, p1 } = s;
+    return [
+      ...pasosGeometriaC(d, s),
+      num({ titulo: "Centro de gravedad bruto desde el ala comprimida", simbolo: "z<sub>b1</sub>", unidad: "mm", valor: s.zb1, dec: 2,
+        formula: "z = t[c<sub>p</sub>(h<sub>p</sub> − c<sub>p</sub>/2) + b<sub>p2</sub>h<sub>p</sub> + h<sub>p</sub>²/2 + c<sub>p</sub>²/2] / A<sub>br</sub>", sustitucion: `= ${fmt(s.zb1, 2)} mm` }),
+      ...pasosRigidizador(ini, s.bp1, s.cp, d.t, s.eps),
+      num({ titulo: "Rigidez del resorte (solo un ala comprimida, k<sub>f</sub> = 0)", simbolo: "K", unidad: "N/mm²", valor: p1.K, dec: 3,
+        formula: "K = E t³ / [4(1 − ν²)] · 1/(b₁²h<sub>p</sub> + b₁³ + 0,5b₁b₂h<sub>p</sub>k<sub>f</sub>)", sustitucion: `210000·${d.t}³/3,64 / (${fmt(ini.b1, 2)}²·${fmt(s.hp, 0)} + ${fmt(ini.b1, 2)}³) = ${fmt(p1.K, 3)}`, ref: "EN 1993-1-3 §5.5.3.1(5)" }),
+      num({ titulo: "Tensión crítica del rigidizador", simbolo: "σ<sub>cr,s</sub>", unidad: "N/mm²", valor: p1.scr, dec: 1,
+        formula: "σ<sub>cr,s</sub> = 2√(K E I<sub>s</sub>) / A<sub>s</sub>", sustitucion: `2√(${fmt(p1.K, 3)}·210000·${fmt(ini.Is, 0)}) / ${fmt(ini.As, 1)} = ${fmt(p1.scr, 1)}`, ref: "EN 1993-1-3 §5.5.3.2(7)" }),
+      num({ titulo: "Pandeo distorsional: primer χ<sub>d</sub>", simbolo: "χ<sub>d</sub>", unidad: "", valor: p1.chi, dec: 3,
+        formula: "λ̄<sub>d</sub> = √(f<sub>yb</sub>/σ<sub>cr,s</sub>) ; 0,65 < λ̄<sub>d</sub> < 1,38 → χ<sub>d</sub> = 1,47 − 0,723λ̄<sub>d</sub>", sustitucion: `λ̄<sub>d</sub> = √(${d.fyb}/${fmt(p1.scr, 1)}) = ${fmt(p1.ld, 3)} → χ<sub>d</sub> = ${fmt(p1.chi, 3)}`, ref: "EN 1993-1-3 §5.5.3.1(7)" }),
+      num({ titulo: "χ<sub>d</sub> tras iterar", simbolo: "χ<sub>d,n</sub>", unidad: "", valor: s.chi, dec: 3, tol: 0.015,
+        formula: "Se repite con λ̄<sub>p,red</sub> = λ̄<sub>p</sub>·√χ<sub>d</sub> hasta que χ<sub>d</sub> converge", sustitucion: `${s.iter} iteraciones → χ<sub>d</sub> = ${fmt(s.chi, 3)} ; b<sub>e2</sub> = ${fmt(s.be2, 1)} mm ; t<sub>red</sub> = ${fmt(s.tred, 2)} mm`,
+        ref: "EN 1993-1-3 §5.5.3.2(10)", nota: "El SX022 da 0,737 (b<sub>e2</sub> = 35,9); el punto fijo exacto es 0,746. La diferencia en W<sub>eff</sub> es del 0,3 %." }),
+      num({ titulo: "Eje neutro (alma bruta) desde el ala comprimida", simbolo: "h<sub>c</sub>", unidad: "mm", valor: s.hc, dec: 1,
+        formula: "h<sub>c</sub> = [c<sub>p</sub>(h<sub>p</sub> − c<sub>p</sub>/2) + b<sub>p2</sub>h<sub>p</sub> + h<sub>p</sub>²/2 + c<sub>eff</sub>²χ<sub>d</sub>/2] / [c<sub>p</sub> + b<sub>p2</sub> + h<sub>p</sub> + b<sub>e1</sub> + (b<sub>e2</sub> + c<sub>eff</sub>)χ<sub>d</sub>]", sustitucion: `= ${fmt(s.hc, 1)} mm` }),
+      num({ titulo: "Alma: relación de tensiones", simbolo: "ψ", unidad: "", valor: s.psi, dec: 3,
+        formula: "ψ = (h<sub>c</sub> − h<sub>p</sub>)/h<sub>c</sub>", sustitucion: `(${fmt(s.hc, 1)} − ${fmt(s.hp, 0)})/${fmt(s.hc, 1)} = ${fmt(s.psi, 3)} → k<sub>σ</sub> = 7,81 − 6,29ψ + 9,78ψ² = ${fmt(s.ksw, 2)}`, ref: "EN 1993-1-5 Tabla 4.1" }),
+      num({ titulo: "Alma: factor de reducción", simbolo: "ρ<sub>w</sub>", unidad: "", valor: s.rhow, dec: 3,
+        formula: "λ̄<sub>p,h</sub> = (h<sub>p</sub>/t)/(28,4ε√k<sub>σ</sub>) ; ρ = [λ̄ − 0,055(3 + ψ)]/λ̄²", sustitucion: `λ̄ = ${fmt(s.lh, 3)} → ρ = ${fmt(s.rhow, 3)} ; h<sub>eff</sub> = ρh<sub>c</sub> = ${fmt(s.heff, 1)} mm` }),
+      info({ titulo: "Partes eficaces del alma: tramo junto al ala traccionada", simbolo: "h₂", unidad: "mm", valor: s.h2, dec: 1,
+        sustitucion: `h₁ = 0,4h<sub>eff</sub> = ${fmt(s.h1, 1)} ; h₂ = h<sub>p</sub> − (h<sub>c</sub> − 0,6h<sub>eff</sub>) = ${fmt(s.h2, 1)}`,
+        formula: "h<sub>e1</sub> = 0,4h<sub>eff</sub> junto al ala comprimida ; h<sub>e2</sub> = 0,6h<sub>eff</sub> junto al eje neutro", ref: "EN 1993-1-5 Tabla 4.1" }),
+      num({ titulo: "Área eficaz", simbolo: "A<sub>eff</sub>", unidad: "mm²", valor: s.Aeff, dec: 1,
+        formula: "A<sub>eff</sub> = t[c<sub>p</sub> + b<sub>p2</sub> + h₁ + h₂ + b<sub>e1</sub> + (b<sub>e2</sub> + c<sub>eff</sub>)χ<sub>d</sub>]", sustitucion: `= ${fmt(s.Aeff, 1)} mm²` }),
+      num({ titulo: "Eje neutro eficaz desde el ala comprimida", simbolo: "z<sub>c</sub>", unidad: "mm", valor: s.zc, dec: 1,
+        formula: "Momentos estáticos de las partes eficaces", sustitucion: `z<sub>c</sub> = ${fmt(s.zc, 1)} ; z<sub>t</sub> = ${fmt(s.zt, 1)} mm` }),
+      num({ titulo: "Inercia eficaz", simbolo: "I<sub>eff,y</sub>", unidad: "mm⁴", valor: s.Ieff, dec: 0, tol: 0.01,
+        formula: "Steiner de cada parte; b<sub>e2</sub> y c<sub>eff</sub> con t<sub>red</sub> = χ<sub>d</sub>t", sustitucion: `= ${fmt(s.Ieff / 1e6, 3)}·10⁶ mm⁴` }),
+      num({ titulo: "Módulo eficaz (ala comprimida)", simbolo: "W<sub>eff,y,c</sub>", unidad: "mm³", valor: s.Wc, dec: 0, tol: 0.01,
+        formula: "W = I<sub>eff,y</sub>/z<sub>c</sub>", sustitucion: `${fmt(s.Ieff, 0)}/${fmt(s.zc, 1)} = ${fmt(s.Wc, 0)} ; W<sub>eff,y,t</sub> = ${fmt(s.Wt, 0)} mm³` }),
+      num({ titulo: "Momento resistente", simbolo: "M<sub>c,Rd</sub>", unidad: "kNm", valor: s.McRd, dec: 2,
+        formula: "M<sub>c,Rd</sub> = W<sub>eff,y,mín</sub>·f<sub>yb</sub>/γ<sub>M0</sub>", sustitucion: `${fmt(s.Weff, 0)}·${d.fyb}/10⁶ = ${fmt(s.McRd, 2)} kNm`, ref: "EN 1993-1-3 §6.1.4" }),
+    ];
+  },
+};
+
+TIPOS.c_compresion = {
+  nombre: "Sección C con reborde conformada en frío a compresión: área eficaz",
+  norma: NORMA_CF,
+  campos: CAMPOS_C,
+  pasos(d) {
+    const s = cf.seccionCCompresion(d), { p1 } = s;
+    return [
+      ...pasosGeometriaC(d, s),
+      ...pasosRigidizador(s.ini1, s.bp1, s.cp, d.t, s.eps, "1"),
+      num({ titulo: "Rigidizador 2 (ala b₂): área", simbolo: "A<sub>s2</sub>", unidad: "mm²", valor: s.ini2.As, dec: 1,
+        formula: "Mismo cálculo con b<sub>p2</sub>", sustitucion: `ρ = ${fmt(s.ini2.rho, 3)} ; b<sub>e2</sub> = ${fmt(s.ini2.be, 1)} ; c<sub>eff</sub> = ${fmt(s.ini2.ceff, 1)} → A<sub>s2</sub> = ${fmt(s.ini2.As, 1)} mm² ; I<sub>s2</sub> = ${fmt(s.ini2.Is, 0)} mm⁴` }),
+      num({ titulo: "Rigidez del resorte del ala 1 (las dos alas comprimidas)", simbolo: "K₁", unidad: "N/mm²", valor: p1.K1, dec: 3,
+        formula: "K₁ = E t³/[4(1 − ν²)] · 1/(b₁²h<sub>p</sub> + b₁³ + 0,5b₁b₂h<sub>p</sub>k<sub>f</sub>) ; k<sub>f</sub> = A<sub>s2</sub>/A<sub>s1</sub>",
+        sustitucion: `b₁ = ${fmt(s.ini1.b1, 2)} ; b₂ = ${fmt(s.ini2.b1, 2)} ; k<sub>f</sub> = ${fmt(p1.kf, 3)} → K₁ = ${fmt(p1.K1, 3)} ; K₂ = ${fmt(p1.K2, 3)}`, ref: "EN 1993-1-3 §5.5.3.1(5)" }),
+      num({ titulo: "Tensión crítica del rigidizador 1", simbolo: "σ<sub>cr,s1</sub>", unidad: "N/mm²", valor: p1.s1, dec: 1,
+        formula: "σ<sub>cr,s</sub> = 2√(K E I<sub>s</sub>)/A<sub>s</sub>", sustitucion: `2√(${fmt(p1.K1, 3)}·210000·${fmt(s.ini1.Is, 0)})/${fmt(s.ini1.As, 1)} = ${fmt(p1.s1, 1)} ; σ<sub>cr,s2</sub> = ${fmt(p1.s2, 1)}` }),
+      num({ titulo: "Primer χ<sub>d1</sub>", simbolo: "χ<sub>d1</sub>", unidad: "", valor: p1.chi1, dec: 3,
+        formula: "λ̄<sub>d</sub> = √(f<sub>yb</sub>/σ<sub>cr,s</sub>) ; χ<sub>d</sub> = 1,47 − 0,723λ̄<sub>d</sub>", sustitucion: `λ̄<sub>d1</sub> = ${fmt(p1.l1, 3)} → ${fmt(p1.chi1, 3)} ; λ̄<sub>d2</sub> = ${fmt(p1.l2, 3)} → χ<sub>d2</sub> = ${fmt(p1.chi2, 3)}` }),
+      num({ titulo: "χ<sub>d1</sub> tras iterar", simbolo: "χ<sub>d1,n</sub>", unidad: "", valor: s.chi1, dec: 3, tol: 0.02,
+        formula: "λ̄<sub>p,red</sub> = λ̄<sub>p</sub>√χ<sub>d</sub>, actualizando a la vez los dos rigidizadores", sustitucion: `χ<sub>d1</sub> = ${fmt(s.chi1, 3)} (b<sub>e12</sub> = ${fmt(s.r1.be, 1)}) ; χ<sub>d2</sub> = ${fmt(s.chi2, 3)} (b<sub>e22</sub> = ${fmt(s.r2.be, 1)})`,
+        ref: "EN 1993-1-3 §5.5.3.2(10)", nota: "El SX023 da χ<sub>d1</sub> = 0,683 y χ<sub>d2</sub> = 0,744." }),
+      num({ titulo: "Alma comprimida: factor de reducción", simbolo: "ρ<sub>w</sub>", unidad: "", valor: s.rhow, dec: 3,
+        formula: "ψ = 1, k<sub>σ</sub> = 4 ; ρ = (λ̄ − 0,22)/λ̄²", sustitucion: `λ̄<sub>p,h</sub> = (${fmt(s.hp, 0)}/${d.t})/(28,4·${fmt(s.eps, 3)}·2) = ${fmt(s.lh, 3)} → ρ = ${fmt(s.rhow, 3)} ; h<sub>eff</sub> = ${fmt(s.heff, 1)} mm` }),
+      num({ titulo: "Área eficaz", simbolo: "A<sub>eff</sub>", unidad: "mm²", valor: s.Aeff, dec: 1,
+        formula: "A<sub>eff</sub> = t[b<sub>e11</sub> + b<sub>e21</sub> + h<sub>eff</sub> + (b<sub>e12</sub> + c<sub>eff1</sub>)χ<sub>d1</sub> + (b<sub>e22</sub> + c<sub>eff2</sub>)χ<sub>d2</sub>]", sustitucion: `= ${fmt(s.Aeff, 1)} mm² (${fmt(100 * s.Aeff / s.Abr, 0)} % de la bruta)` }),
+      num({ titulo: "Centro de gravedad eficaz desde el ala 1", simbolo: "z<sub>G1</sub>", unidad: "mm", valor: s.zG1, dec: 1, tol: 0.01,
+        formula: "Momentos estáticos de las partes eficaces", sustitucion: `z<sub>G1</sub> = ${fmt(s.zG1, 2)} ; z<sub>G2</sub> = ${fmt(s.zG2, 2)} mm`, nota: "Si no coincide con el bruto, el axil produce un momento adicional ΔM = N·e<sub>N</sub>." }),
+      num({ titulo: "Resistencia a compresión de la sección", simbolo: "N<sub>c,Rd</sub>", unidad: "kN", valor: s.NcRd, dec: 1,
+        formula: "N<sub>c,Rd</sub> = A<sub>eff</sub>·f<sub>yb</sub>/γ<sub>M0</sub>", sustitucion: `${fmt(s.Aeff, 1)}·${d.fyb}/1000 = ${fmt(s.NcRd, 1)} kN`, ref: "EN 1993-1-3 §6.1.3" }),
+    ];
+  },
+};
+
+TIPOS.montante_compresion = {
+  nombre: "Montante de muro de C conformada a compresión (paneles a ambos lados)",
+  norma: NORMA_CF,
+  campos: [...CAMPOS_C,
+    { k: "L", t: "num", n: "Luz del forjado que apoya", u: "m" },
+    { k: "s", t: "num", n: "Separación entre montantes", u: "m" },
+    { k: "gk", t: "num", n: "Carga permanente del forjado", u: "kN/m²" },
+    { k: "qk", t: "num", n: "Sobrecarga del forjado", u: "kN/m²" },
+    { k: "Q", t: "num", n: "Carga ELU de plantas superiores y cubierta", u: "kN" },
+    { k: "Wz", t: "num", n: "Weff,z,com (del fabricante)", u: "mm³" },
+  ],
+  pasos(d) {
+    const s = cf.seccionCCompresion(d);
+    const qG = d.gk * d.s, qQ = d.qk * d.s, NEd = (1.35 * qG + 1.5 * qQ) * d.L + d.Q;
+    const NcRd = s.NcRd, MzRd = d.Wz * d.fyb / 1e6, dM = NEd * s.eNz / 1000;
+    const u = NEd / NcRd + dM / MzRd;
+    return [
+      num({ titulo: "Axil de cálculo en el montante", simbolo: "N<sub>Ed</sub>", unidad: "kN", valor: NEd, dec: 2,
+        formula: "N<sub>Ed</sub> = (1,35q<sub>G</sub> + 1,5q<sub>Q</sub>)·L + Q", sustitucion: `(1,35·${fmt(qG, 2)} + 1,5·${fmt(qQ, 2)})·${d.L} + ${d.Q} = ${fmt(NEd, 2)} kN`, ref: "EN 1990",
+        nota: "El forjado apoya en el montante como viga biapoyada: la reacción es qL/2 por cada lado, qL en total si hay vano a los dos lados, como en el SX024." }),
+      num({ titulo: "Área eficaz a compresión", simbolo: "A<sub>eff</sub>", unidad: "mm²", valor: s.Aeff, dec: 0, tol: 0.015,
+        formula: "Como en la ficha de la sección C a compresión (SX023)", sustitucion: `A<sub>br</sub> = ${fmt(s.Abr, 0)} → A<sub>eff</sub> = ${fmt(s.Aeff, 1)} mm² (χ<sub>d</sub> = ${fmt(s.chi1, 3)} ; ρ<sub>w</sub> = ${fmt(s.rhow, 3)})`, ref: "EN 1993-1-3 §5.5" }),
+      num({ titulo: "Desplazamiento del eje z-z", simbolo: "e<sub>Nz</sub>", unidad: "mm", valor: s.eNz, dec: 2, tol: 0.02,
+        formula: "e<sub>Nz</sub> = y<sub>c,eff</sub> − y<sub>c</sub> (distancias desde el alma)", sustitucion: `${fmt(s.ycEff, 2)} − ${fmt(s.yc, 2)} = ${fmt(s.eNz, 2)} mm`,
+        nota: "Al perder eficacia el alma, el centro de gravedad se va hacia las alas: el axil queda excéntrico. El SX024 escribe 15,92 − 15,5 pero quiere decir 12,88." }),
+      num({ titulo: "Resistencia a compresión", simbolo: "N<sub>c,Rd</sub>", unidad: "kN", valor: NcRd, dec: 1, tol: 0.015,
+        formula: "N<sub>c,Rd</sub> = A<sub>eff</sub>·f<sub>yb</sub>/γ<sub>M0</sub>", sustitucion: `${fmt(s.Aeff, 1)}·${d.fyb}/1000 = ${fmt(NcRd, 1)} kN` }),
+      num({ titulo: "Momento adicional", simbolo: "ΔM<sub>z,Ed</sub>", unidad: "kNm", valor: dM, dec: 3, tol: 0.02,
+        formula: "ΔM<sub>z,Ed</sub> = N<sub>Ed</sub>·e<sub>Nz</sub>", sustitucion: `${fmt(NEd, 2)}·${fmt(s.eNz, 2)}/1000 = ${fmt(dM, 3)} kNm` }),
+      num({ titulo: "Interacción en la sección", simbolo: "η", unidad: "", valor: u, dec: 3, tol: 0.02,
+        formula: "N<sub>Ed</sub>/N<sub>c,Rd</sub> + (M<sub>z,Ed</sub> + ΔM<sub>z,Ed</sub>)/M<sub>cz,Rd,com</sub> ≤ 1", sustitucion: `${ratio(NEd, NcRd)} + ${fmt(dM, 3)}/(${d.Wz}·${d.fyb}/10⁶) = ${fmt(u, 3)} → ${u <= 1 ? "CUMPLE" : "NO CUMPLE"}`,
+        ref: "EN 1993-1-3 §6.1.9", nota: "Los paneles a ambos lados impiden el pandeo por el eje débil y el torsional; el SX024 no comprueba pandeo por el eje fuerte." }),
+    ];
+  },
+};
+
+TIPOS.montante_traccion = {
+  nombre: "Montante de C conformada a tracción: límite elástico medio",
+  norma: NORMA_CF,
+  campos: [
+    { k: "Ag", t: "num", n: "Área bruta Ag", u: "mm²" },
+    { k: "t", t: "num", n: "Espesor del núcleo t", u: "mm" },
+    { k: "fyb", t: "num", n: "Límite elástico básico fyb", u: "N/mm²" },
+    { k: "fu", t: "num", n: "Resistencia a tracción fu", u: "N/mm²" },
+    { k: "n", t: "num", n: "Pliegues de 90° con r ≤ 5t", u: "" },
+    { k: "k", t: "lista", n: "Conformado (k)", op: ["7", "5"] },
+    { k: "NEd", t: "num", n: "Tracción de cálculo NEd", u: "kN" },
+  ],
+  pasos(d) {
+    const k = Number(d.k), f = cf.fyMedio({ fyb: d.fyb, fu: d.fu, t: d.t, Ag: d.Ag, k, n: d.n });
+    const Nt = f.fya * d.Ag / 1000, NtB = d.fyb * d.Ag / 1000;
+    return [
+      num({ titulo: "Límite elástico medio por conformado", simbolo: "f<sub>ya</sub>", unidad: "N/mm²", valor: f.fya0, dec: 1,
+        formula: "f<sub>ya</sub> = f<sub>yb</sub> + (f<sub>u</sub> − f<sub>yb</sub>)·k·n·t²/A<sub>g</sub>", sustitucion: `${d.fyb} + (${d.fu} − ${d.fyb})·${k}·${d.n}·${d.t}²/${d.Ag} = ${fmt(f.fya0, 1)}`,
+        ref: "EN 1993-1-3 §3.2.2", nota: "k = 7 para perfilado en rodillos, 5 para plegadora. El trabajo en frío de las esquinas sube el límite elástico." }),
+      num({ titulo: "Tope del límite elástico medio", simbolo: "(f<sub>u</sub> + f<sub>yb</sub>)/2", unidad: "N/mm²", valor: f.tope, dec: 0,
+        formula: "f<sub>ya</sub> ≤ (f<sub>u</sub> + f<sub>yb</sub>)/2", sustitucion: `(${d.fu} + ${d.fyb})/2 = ${fmt(f.tope, 0)} → f<sub>ya</sub> = ${fmt(f.fya, 1)}` }),
+      num({ titulo: "Resistencia a tracción", simbolo: "N<sub>t,Rd</sub>", unidad: "kN", valor: Nt, dec: 1,
+        formula: "N<sub>t,Rd</sub> = f<sub>ya</sub>·A<sub>g</sub>/γ<sub>M0</sub>", sustitucion: `${fmt(f.fya, 1)}·${d.Ag}/1000 = ${fmt(Nt, 1)} kN (con f<sub>yb</sub> serían ${fmt(NtB, 1)} kN)`, ref: "EN 1993-1-3 §6.1.2",
+        nota: "Si hay agujeros, también se limita a la resistencia de la sección neta F<sub>n,Rd</sub>." }),
+      num({ titulo: "Aprovechamiento", simbolo: "N<sub>Ed</sub>/N<sub>t,Rd</sub>", unidad: "", valor: d.NEd / Nt, dec: 3,
+        formula: "N<sub>Ed</sub>/N<sub>t,Rd</sub> ≤ 1", sustitucion: `${ratio(d.NEd, Nt)} → ${d.NEd <= Nt ? "CUMPLE" : "NO CUMPLE"}` }),
+    ];
+  },
+};
+
+TIPOS.vigueta_conformada = {
+  nombre: "Vigueta de forjado de C conformada: ELU y flecha con inercia ficticia",
+  norma: NORMA_CF,
+  campos: [...CAMPOS_C,
+    { k: "L", t: "num", n: "Luz de la vigueta", u: "m" },
+    { k: "qG", t: "num", n: "Carga permanente (lineal)", u: "kN/m" },
+    { k: "qQ", t: "num", n: "Sobrecarga (lineal)", u: "kN/m" },
+    { k: "ss", t: "num", n: "Longitud de apoyo ss", u: "mm" },
+  ],
+  pasos(d) {
+    const v = cf.viguetaC(d, { L: d.L, qG: d.qG, qQ: d.qQ, ss: d.ss }), s = v.s;
+    const ok = (x) => (x ? "CUMPLE" : "NO CUMPLE");
+    return [
+      num({ titulo: "Carga de cálculo ELU", simbolo: "q<sub>d</sub>", unidad: "kN/m", valor: v.qd, dec: 2,
+        formula: "q<sub>d</sub> = 1,35q<sub>G</sub> + 1,5q<sub>Q</sub>", sustitucion: `1,35·${d.qG} + 1,5·${d.qQ} = ${fmt(v.qd, 3)} kN/m ; M<sub>Ed</sub> = q<sub>d</sub>L²/8 = ${fmt(v.MEd, 2)} kNm`, ref: "EN 1990" }),
+      num({ titulo: "Módulo eficaz mínimo", simbolo: "W<sub>eff,y</sub>", unidad: "mm³", valor: s.Weff, dec: 0, tol: 0.01,
+        formula: "Del cálculo de la sección eficaz a flexión (ficha SX022)", sustitucion: `W<sub>c</sub> = ${fmt(s.Wc, 0)} ; W<sub>t</sub> = ${fmt(s.Wt, 0)} mm³ (χ<sub>d</sub> = ${fmt(s.chi, 3)})` }),
+      num({ titulo: "Flexión", simbolo: "M<sub>Ed</sub>/M<sub>c,Rd</sub>", unidad: "", valor: v.MEd / v.McRd, dec: 3, tol: 0.015,
+        formula: "M<sub>c,Rd</sub> = W<sub>eff,y</sub>·f<sub>yb</sub>/γ<sub>M0</sub>", sustitucion: `M<sub>c,Rd</sub> = ${fmt(v.McRd, 2)} kNm → ${ratio(v.MEd, v.McRd)} → ${ok(v.MEd <= v.McRd)}`, ref: "EN 1993-1-3 §6.1.4.1",
+        nota: "Las alas están sujetas lateralmente en continuo: no hay pandeo lateral." }),
+      num({ titulo: "Esbeltez del alma a cortante", simbolo: "λ̄<sub>w</sub>", unidad: "", valor: v.lw, dec: 3,
+        formula: "λ̄<sub>w</sub> = 0,346·(s<sub>w</sub>/t)·√(f<sub>yb</sub>/E)", sustitucion: `0,346·(${fmt(v.hw, 0)}/${d.t})·√(${d.fyb}/210000) = ${fmt(v.lw, 3)}`, ref: "EN 1993-1-3 §6.1.5" }),
+      num({ titulo: "Resistencia a cortante con pandeo", simbolo: "V<sub>b,Rd</sub>", unidad: "kN", valor: v.VbRd, dec: 2,
+        formula: "λ̄<sub>w</sub> > 0,83 → f<sub>bv</sub> = 0,48f<sub>yb</sub>/λ̄<sub>w</sub> (alma con rigidez en apoyo) ; V<sub>b,Rd</sub> = h<sub>w</sub>t f<sub>bv</sub>/γ<sub>M0</sub>",
+        sustitucion: `f<sub>bv</sub> = ${fmt(v.fbv, 1)} → ${fmt(v.hw, 0)}·${d.t}·${fmt(v.fbv, 1)}/1000 = ${fmt(v.VbRd, 2)} kN ; V<sub>pl,Rd</sub> = ${fmt(v.VplRd, 2)} ; V<sub>Ed</sub> = ${fmt(v.VEd, 2)} → ${ok(v.VEd <= v.VcRd)}`, ref: "EN 1993-1-3 Tabla 6.1" }),
+      num({ titulo: "Resistencia del alma a carga local en el apoyo", simbolo: "R<sub>w,Rd</sub>", unidad: "kN", valor: v.RwRd, dec: 2,
+        formula: "R<sub>w,Rd</sub> = k₁k₂k₃[5,92 − (h<sub>w</sub>/t)/132][1 + 0,01s<sub>s</sub>/t]t²f<sub>yb</sub>/γ<sub>M1</sub>",
+        sustitucion: `k₁ = 1,33 − 0,33·${fmt(v.k, 3)} = ${fmt(v.k1, 3)} ; k₂ = 1,15 − 0,15r/t = ${fmt(v.k2, 3)} ; k₃ = 1 → ${fmt(v.RwRd, 2)} kN ; F<sub>Ed</sub> = ${fmt(v.VEd, 2)} → ${ok(v.VEd <= v.RwRd)}`,
+        ref: "EN 1993-1-3 §6.1.7.3", nota: "Es la comprobación más ajustada: las almas finas sin rigidizar se abollan bajo las reacciones." }),
+      num({ titulo: "Tensión máxima en servicio (sección bruta)", simbolo: "σ<sub>gr</sub>", unidad: "N/mm²", valor: v.sgr, dec: 1,
+        formula: "σ<sub>gr</sub> = M<sub>Ed,ser</sub>·z<sub>c,gr</sub>/I<sub>gr</sub> ; q<sub>ser</sub> = q<sub>G</sub> + q<sub>Q</sub>", sustitucion: `M<sub>ser</sub> = ${fmt(v.Mser, 2)} kNm ; I<sub>gr</sub> = ${fmt(v.b.Igr / 1e6, 3)}·10⁶ ; z = ${fmt(v.b.zb1, 2)} → ${fmt(v.sgr, 1)}` }),
+      num({ titulo: "Inercia ficticia para la flecha", simbolo: "I<sub>fic</sub>", unidad: "mm⁴", valor: v.Ific, dec: 0, tol: 0.01,
+        formula: "I<sub>fic</sub> = I<sub>gr</sub> − (σ<sub>gr</sub>/σ)(I<sub>gr</sub> − I(σ)<sub>eff</sub>) ; del lado de la seguridad σ = f<sub>yb</sub>", sustitucion: `${fmt(v.b.Igr, 0)} − (${fmt(v.sgr, 1)}/${d.fyb})·(${fmt(v.b.Igr, 0)} − ${fmt(s.Ieff, 0)}) = ${fmt(v.Ific, 0)}`, ref: "EN 1993-1-3 §7.1(3)" }),
+      num({ titulo: "Flecha", simbolo: "δ", unidad: "mm", valor: v.flecha, dec: 2,
+        formula: "δ = 5q<sub>ser</sub>L⁴/(384EI<sub>fic</sub>)", sustitucion: `5·${fmt(v.qser, 2)}·${d.L * 1000}⁴/(384·210000·${fmt(v.Ific, 0)}) = ${fmt(v.flecha, 2)} mm = L/${fmt(v.relacion, 0)}`,
+        nota: "Los límites los fija el cliente o el Anejo Nacional (L/250 es habitual en forjados)." }),
+    ];
+  },
+};
+
+TIPOS.union_autorroscante = {
+  nombre: "Unión con tornillos autorroscantes entre perfiles conformados",
+  norma: "EN 1993-1-3 · γ<sub>M2</sub> = 1,25",
+  campos: [
+    { k: "d", t: "num", n: "Diámetro del tornillo d", u: "mm" },
+    { k: "nf", t: "num", n: "Número de tornillos", u: "" },
+    { k: "e1", t: "num", n: "Distancia al extremo e₁", u: "mm" },
+    { k: "e2", t: "num", n: "Distancia al borde e₂", u: "mm" },
+    { k: "p1", t: "num", n: "Separación p₁", u: "mm" },
+    { k: "t", t: "num", n: "Chapa más fina (cabeza) t", u: "mm" },
+    { k: "t1", t: "num", n: "Chapa más gruesa t₁", u: "mm" },
+    { k: "A1", t: "num", n: "Área bruta del montante", u: "mm²" },
+    { k: "nAg", t: "num", n: "Agujeros en la sección neta", u: "" },
+    { k: "fu", t: "num", n: "fu de las chapas", u: "N/mm²" },
+    { k: "FvRk", t: "num", n: "Fv,Rk del tornillo (catálogo)", u: "kN" },
+    { k: "NEd", t: "num", n: "Esfuerzo en la unión NEd", u: "kN" },
+  ],
+  pasos(d) {
+    const Anet = d.A1 - d.nAg * d.d * d.t1;
+    const r = cf.tornilloAutorroscante({ d: d.d, t: d.t, t1: d.t1, fu: d.fu, nf: d.nf, Anet, FvRk: d.FvRk });
+    const Fv = d.NEd / d.nf, u = Fv / r.FRd;
+    const valido = d.e1 >= 3 * d.d && d.p1 >= 3 * d.d && d.e2 >= 1.5 * d.d && d.d >= 3 && d.d <= 8;
+    return [
+      opc({ titulo: "¿Se pueden aplicar las fórmulas de la Tabla 8.4?", simbolo: "Validez", valor: valido ? "Sí" : "No", opciones: ["Sí", "No"],
+        formula: "e₁ ≥ 3d ; p₁ ≥ 3d ; e₂ ≥ 1,5d ; 3 ≤ d ≤ 8 mm", sustitucion: `3d = ${fmt(3 * d.d, 1)} ; 1,5d = ${fmt(1.5 * d.d, 2)} → e₁ = ${d.e1}, p₁ = ${d.p1}, e₂ = ${d.e2}`, ref: "EN 1993-1-3 Tabla 8.4" }),
+      num({ titulo: "Cortante por tornillo", simbolo: "F<sub>v,Ed</sub>", unidad: "kN", valor: Fv, dec: 2, formula: "F<sub>v,Ed</sub> = N<sub>Ed</sub>/n<sub>f</sub>", sustitucion: `${d.NEd}/${d.nf} = ${fmt(Fv, 2)} kN` }),
+      num({ titulo: "Coeficiente de aplastamiento", simbolo: "α", unidad: "", valor: r.alfa, dec: 3,
+        formula: "t₁ = t: α = 3,2√(t/d) ≤ 2,1 ; t₁ ≥ 2,5t (t ≥ 1 mm): α = 2,1 ; intermedio: interpolación lineal",
+        sustitucion: `3,2√(${d.t}/${d.d}) = ${fmt(r.a1, 3)} ; t₁/t = ${fmt(d.t1 / d.t, 3)} → α = ${fmt(r.alfa, 3)}` }),
+      num({ titulo: "Resistencia a aplastamiento", simbolo: "F<sub>b,Rd</sub>", unidad: "kN", valor: r.FbRd, dec: 2,
+        formula: "F<sub>b,Rd</sub> = α·f<sub>u</sub>·d·t/γ<sub>M2</sub>", sustitucion: `${fmt(r.alfa, 3)}·${d.fu}·${d.d}·${d.t}/1,25 = ${fmt(r.FbRd, 2)} kN`,
+        nota: "Gobierna la chapa fina que está bajo la cabeza del tornillo." }),
+      num({ titulo: "Resistencia de la sección neta", simbolo: "F<sub>n,Rd</sub>", unidad: "kN", valor: r.FnRd, dec: 1,
+        formula: "F<sub>n,Rd</sub> = A<sub>net</sub>·f<sub>u</sub>/γ<sub>M2</sub>", sustitucion: `A<sub>net</sub> = ${d.A1} − ${d.nAg}·${d.d}·${d.t1} = ${fmt(Anet, 1)} → ${fmt(r.FnRd, 1)} kN (${fmt(r.FnRd / d.nf, 1)} por tornillo)` }),
+      num({ titulo: "Resistencia a cortante del tornillo", simbolo: "F<sub>v,Rd</sub>", unidad: "kN", valor: r.FvRd, dec: 2,
+        formula: "F<sub>v,Rd</sub> = F<sub>v,Rk</sub>/γ<sub>M2</sub> (F<sub>v,Rk</sub> del fabricante)", sustitucion: `${d.FvRk}/1,25 = ${fmt(r.FvRd, 2)} kN`,
+        nota: "Si se necesita capacidad de deformación: F<sub>v,Rd</sub> ≥ 1,2·F<sub>b,Rd</sub> y ≥ 1,2·F<sub>n,Rd</sub>/n<sub>f</sub>." }),
+      num({ titulo: "Aprovechamiento de la unión", simbolo: "η", unidad: "", valor: u, dec: 3,
+        formula: "F<sub>v,Ed</sub> / mín(F<sub>b,Rd</sub> ; F<sub>n,Rd</sub>/n<sub>f</sub> ; F<sub>v,Rd</sub>) ≤ 1", sustitucion: `${fmt(Fv, 2)}/${fmt(r.FRd, 2)} = ${fmt(u, 3)} → ${u <= 1 ? "CUMPLE" : "NO CUMPLE"}` }),
+    ];
+  },
+};

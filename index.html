@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taller EC3</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: hoja de cálculo técnica. Barra lateral con la biblioteca, ficha del ejercicio arriba y pasos debajo. */
+:root {
+  --bg: #eef1f3;
+  --paper: #fbfcfc;
+  --ink: #1b2329;
+  --muted: #5b6770;
+  --line: #cdd5da;
+  --grid: #e3e8eb;
+  --accent: #1f5f8b;      /* azul acero */
+  --accent-soft: #dbe8f1;
+  --load: #b5461f;        /* cargas */
+  --ok: #2f7d4a;
+  --ok-soft: #dcefe2;
+  --bad: #b23a3a;
+  --bad-soft: #f6dede;
+  --f-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12171b; --paper: #192026; --ink: #e3e9ed; --muted: #95a3ad; --line: #2d3841; --grid: #212a31;
+    --accent: #6fb0dd; --accent-soft: #1e3344; --load: #e98a62; --ok: #6cc28b; --ok-soft: #1b3326; --bad: #ec8080; --bad-soft: #3a2020;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12171b; --paper: #192026; --ink: #e3e9ed; --muted: #95a3ad; --line: #2d3841; --grid: #212a31;
+  --accent: #6fb0dd; --accent-soft: #1e3344; --load: #e98a62; --ok: #6cc28b; --ok-soft: #1b3326; --bad: #ec8080; --bad-soft: #3a2020;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 16px; line-height: 1.5; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; line-height: 1.2; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; padding-block: 1rem .75rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  border-bottom: 1px solid var(--line); background: var(--paper); }
+.top h1 { font-size: 1.5rem; letter-spacing: .01em; }
+.top h1 span { color: var(--accent); }
+.top p { margin: 0; color: var(--muted); font-size: .95rem; }
+
+.app { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 1.25rem; max-width: 1280px; margin: 0 auto; padding-block: 1.25rem 3rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+@media (max-width: 860px) { .app { grid-template-columns: minmax(0, 1fr); } }
+
+.lib { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.lib h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+.lib ul { list-style: none; margin: .4rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.lib button.item { width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: .45rem .6rem; cursor: pointer; display: grid; gap: 0; }
+.lib button.item:hover { background: var(--accent-soft); }
+.lib button.item[aria-current="true"] { background: var(--accent); color: var(--paper); }
+.lib button.item[aria-current="true"] .ref { color: inherit; opacity: .8; }
+.item .t { font-weight: 600; font-size: .95rem; line-height: 1.3; }
+.item .ref { font-family: var(--f-mono); font-size: .72rem; color: var(--muted); }
+.lib .tools { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+.sheet { background: var(--paper); border: 1px solid var(--line); border-radius: 4px; min-width: 0;
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px; background-position: -1px -1px; }
+.sheet > section { padding: 1.25rem 1.5rem; background: color-mix(in srgb, var(--paper) 92%, transparent); }
+.sheet > section + section { border-top: 1px solid var(--line); }
+@media (max-width: 560px) { .sheet > section { padding: 1rem; } }
+
+.cajetin { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem 1rem; align-items: start; }
+.cajetin h2 { font-size: 1.6rem; }
+.cajetin .meta { font-family: var(--f-mono); font-size: .75rem; color: var(--muted); text-align: right; line-height: 1.6; }
+.cajetin .meta b { color: var(--accent); font-weight: 600; }
+.enunciado { max-width: 68ch; margin: .6rem 0 0; }
+
+.ficha { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+@media (max-width: 980px) { .ficha { grid-template-columns: minmax(0, 1fr); } }
+.esquema { border: 1px solid var(--line); border-radius: 4px; background: var(--paper); overflow-x: auto; }
+.esquema svg { display: block; width: 100%; height: auto; min-width: 320px; }
+.esquema svg text { font-family: var(--f-mono); font-size: 12px; fill: var(--ink); }
+.esquema svg .dim { stroke: var(--muted); fill: none; stroke-width: 1; }
+.esquema svg .dimtxt { fill: var(--muted); }
+.esquema svg .barra { stroke: var(--accent); stroke-width: 5; fill: none; stroke-linecap: round; }
+.esquema svg .barra2 { stroke: var(--muted); stroke-width: 3; fill: none; }
+.esquema svg .carga { stroke: var(--load); fill: var(--load); stroke-width: 1.6; }
+.esquema svg .cargatxt { fill: var(--load); font-weight: 600; }
+.esquema svg .apoyo { stroke: var(--ink); fill: none; stroke-width: 1.4; }
+.esquema svg .cf-bruta { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 4 3; }
+.esquema svg .cf-eff { stroke: var(--accent); stroke-width: 4; stroke-linecap: square; }
+.esquema svg .cf-red { stroke: var(--accent); stroke-width: 2.2; opacity: .75; }
+.esquema svg .seccion { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+.esquema svg .arr { stroke: var(--ok); stroke-width: 2; fill: none; }
+.esquema figcaption { font-size: .8rem; color: var(--muted); padding: .4rem .7rem; border-top: 1px solid var(--line); }
+
+form.datos { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem; gap: .45rem .6rem; align-items: center; font-size: .92rem; }
+form.datos label { color: var(--muted); line-height: 1.25; }
+form.datos input[type=number], form.datos select { width: 100%; padding: .3rem .45rem; border: 1px solid var(--line); border-radius: 4px; background: var(--paper);
+  font-family: var(--f-mono); font-size: .88rem; font-variant-numeric: tabular-nums; }
+form.datos .u { font-size: .75rem; color: var(--muted); font-family: var(--f-mono); }
+form.datos .chk { justify-self: start; width: 1.1rem; height: 1.1rem; }
+.datos-acciones { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
+.aviso { font-size: .85rem; color: var(--bad); margin-top: .5rem; }
+
+.btn { border: 1px solid var(--line); background: var(--paper); border-radius: 4px; padding: .35rem .75rem; cursor: pointer; font-size: .9rem; }
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: var(--paper); font-weight: 600; }
+.btn.pri:hover { filter: brightness(1.1); color: var(--paper); }
+.btn:disabled { opacity: .45; cursor: default; }
+
+.modo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: 1rem; }
+.modo h3 { font-size: 1.15rem; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.seg button { border: 0; background: var(--paper); padding: .3rem .8rem; cursor: pointer; font-size: .88rem; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--paper); }
+.marcador { font-family: var(--f-mono); font-size: .8rem; color: var(--muted); }
+.barra-prog { height: 4px; background: var(--grid); border-radius: 2px; margin-bottom: 1rem; overflow: hidden; }
+.barra-prog i { display: block; height: 100%; background: var(--accent); transition: width .25s; }
+
+ol.pasos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; counter-reset: paso; }
+.paso { counter-increment: paso; display: grid; grid-template-columns: 2.2rem minmax(0, 1fr) auto; gap: .2rem .75rem; padding: .6rem .7rem;
+  border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
+.paso::before { content: counter(paso); font-family: var(--f-mono); font-size: .8rem; color: var(--muted); padding-top: .15rem; }
+.paso .tit { font-weight: 600; }
+.paso .ref { font-family: var(--f-mono); font-size: .72rem; color: var(--accent); text-align: right; white-space: nowrap; }
+.paso .cuerpo { grid-column: 2 / 4; display: flex; flex-direction: column; gap: .3rem; min-width: 0; }
+.paso .formula { font-family: var(--f-mono); font-size: .85rem; overflow-x: auto; }
+.paso .sust { font-family: var(--f-mono); font-size: .85rem; color: var(--ok); overflow-x: auto; }
+.paso .nota { font-size: .85rem; color: var(--muted); }
+.paso.ok { border-left: 4px solid var(--ok); }
+.paso.visto { border-left: 4px solid var(--load); }
+.paso.actual { border: 2px solid var(--accent); box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 18%, transparent); }
+.paso.futuro { opacity: .45; }
+.paso.futuro .cuerpo { display: none; }
+.resp { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .3rem; }
+.resp .sim { font-family: var(--f-mono); font-size: .95rem; }
+.resp input { width: 9rem; padding: .35rem .5rem; border: 1px solid var(--line); border-radius: 4px; font-family: var(--f-mono); background: var(--paper); }
+.resp .u { font-family: var(--f-mono); font-size: .8rem; color: var(--muted); }
+.fb { font-size: .88rem; padding: .25rem .55rem; border-radius: 4px; }
+.fb.ok { background: var(--ok-soft); color: var(--ok); }
+.fb.bad { background: var(--bad-soft); color: var(--bad); }
+.valor { font-family: var(--f-mono); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cumple { color: var(--ok); } .nocumple { color: var(--bad); }
+
+dialog { border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); max-width: min(640px, 92vw); width: 100%; }
+dialog::backdrop { background: rgb(0 0 0 / .35); }
+dialog textarea { width: 100%; min-height: 12rem; font-family: var(--f-mono); font-size: .8rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink); padding: .5rem; }
+dialog .acc { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; margin-top: .75rem; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<header class="top">
+  <h1>Taller <span>EC3</span></h1>
+  <p>Cálculo de estructuras de acero paso a paso según los Eurocódigos y el CTE</p>
+</header>
+
+<div class="app">
+  <nav class="lib" aria-label="Biblioteca de ejercicios" id="lib"></nav>
+  <main class="sheet" id="hoja">
+    <section><p>Cargando ejercicios…</p></section>
+  </main>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog">
+    <h3 id="dlg-tit">Exportar ejercicios</h3>
+    <p id="dlg-txt" class="nota"></p>
+    <textarea id="dlg-area" spellcheck="false"></textarea>
+    <div class="acc" id="dlg-acc"></div>
+  </form>
+</dialog>
+
+<script type="module">
+import { listaPerfiles, perfil, perfilU } from "./src/perfiles.js";
+import { EJERCICIOS } from "./src/ejercicios.js";
+import { TIPOS, generarPasos, fmt } from "./src/pasos.js";
+import * as cf from "./src/conformado.js";
+
+const ACEROS = ["S235", "S275", "S355", "S460"];
+const PERFILES = listaPerfiles();
+const CLAVE = "taller-ec3-propios";
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function leerPropios() { try { return JSON.parse(localStorage.getItem(CLAVE) || "[]"); } catch { return []; } }
+function guardarPropios(l) { try { localStorage.setItem(CLAVE, JSON.stringify(l)); return true; } catch { return false; } }
+
+let propios = leerPropios();
+const todos = () => [...EJERCICIOS, ...propios];
+const estado = { id: null, datos: null, pasos: [], modo: "juego", actual: 0, res: [], error: null };
+
+// ---------- Biblioteca ----------
+function pintarBiblioteca() {
+  const grupos = {};
+  for (const e of todos()) (grupos[e.propio ? "Mis ejercicios" : e.tema] ??= []).push(e);
+  $("#lib").innerHTML = Object.entries(grupos).map(([g, l]) => `
+    <div><h2>${esc(g)}</h2><ul>${l.map((e) => `
+      <li><button class="item" data-id="${esc(e.id)}" aria-current="${e.id === estado.id}">
+        <span class="t">${esc(e.titulo)}</span><span class="ref">${esc(e.ref || "")} · ${esc(TIPOS[e.tipo].nombre.split(":")[0])}</span>
+      </button></li>`).join("")}</ul></div>`).join("") + `
+    <div><h2>Copias de seguridad</h2><div class="tools">
+      <button class="btn" id="exp">Exportar mis ejercicios</button>
+      <button class="btn" id="imp">Importar</button>
+    </div></div>`;
+  $("#lib").querySelectorAll("button.item").forEach((b) => b.addEventListener("click", () => abrir(b.dataset.id)));
+  $("#exp").addEventListener("click", exportar);
+  $("#imp").addEventListener("click", importar);
+}
+
+// ---------- Ejercicio ----------
+function abrir(id) {
+  const e = todos().find((x) => x.id === id) || todos()[0];
+  estado.id = e.id;
+  estado.datos = structuredClone(e.datos);
+  try { location.hash = e.id; } catch {}
+  recalcular();
+  pintarBiblioteca();
+  window.scrollTo({ top: 0 });
+}
+
+function recalcular() {
+  const e = todos().find((x) => x.id === estado.id);
+  try {
+    estado.pasos = generarPasos({ ...e, datos: estado.datos });
+    estado.error = null;
+  } catch (err) {
+    estado.pasos = [];
+    estado.error = err.message;
+  }
+  estado.actual = 0;
+  estado.res = estado.pasos.map(() => ({ estado: "pendiente", intentos: 0, valor: "" }));
+  pintarHoja();
+}
+
+function campoHTML(c, v) {
+  const id = `d-${c.k}`;
+  if (c.t === "perfil") return `<label for="${id}">${esc(c.n)}</label><select id="${id}" data-k="${c.k}">${PERFILES.map((p) => `<option${p === v ? " selected" : ""}>${p}</option>`).join("")}</select>`;
+  if (c.t === "acero") return `<label for="${id}">${esc(c.n)}</label><select id="${id}" data-k="${c.k}">${ACEROS.map((p) => `<option${p === v ? " selected" : ""}>${p}</option>`).join("")}</select>`;
+  if (c.t === "lista") return `<label for="${id}">${esc(c.n)}</label><select id="${id}" data-k="${c.k}">${c.op.map((p) => `<option${p === v ? " selected" : ""}>${p}</option>`).join("")}</select>`;
+  if (c.t === "bool") return `<label for="${id}">${esc(c.n)}</label><input type="checkbox" class="chk" id="${id}" data-k="${c.k}"${v ? " checked" : ""}>`;
+  return `<label for="${id}">${esc(c.n)}${c.u ? ` <span class="u">[${esc(c.u)}]</span>` : ""}</label><input type="number" step="any" id="${id}" data-k="${c.k}" value="${v}">`;
+}
+
+function pintarHoja() {
+  const e = todos().find((x) => x.id === estado.id);
+  const tipo = TIPOS[e.tipo];
+  const d = estado.datos;
+  const hechos = estado.res.filter((r) => r.estado !== "pendiente").length;
+  const aciertos = estado.res.filter((r) => r.estado === "ok").length;
+  const total = estado.pasos.length;
+  $("#hoja").innerHTML = `
+    <section>
+      <div class="cajetin">
+        <div>
+          <h2>${esc(e.titulo)}</h2>
+          <p class="enunciado">${esc(e.enunciado || "")}</p>
+        </div>
+        <div class="meta">Ref. <b>${esc(e.ref || "—")}</b><br>${esc(tipo.nombre.split(":")[0])}<br>${tipo.norma || "EN 1993-1-1 · γ<sub>M0</sub> = γ<sub>M1</sub> = 1,0"}</div>
+      </div>
+    </section>
+    <section class="ficha">
+      <figure class="esquema" style="margin:0">${esquema(e.tipo, d)}<figcaption>Esquema a escala aproximada. Se redibuja al cambiar los datos.</figcaption></figure>
+      <div>
+        <form class="datos" id="datos">${tipo.campos.map((c) => campoHTML(c, d[c.k])).join("")}</form>
+        <div class="datos-acciones">
+          <button class="btn" id="restaurar">Restaurar datos originales</button>
+          <button class="btn" id="guardar">Guardar como ejercicio nuevo</button>
+          ${e.propio ? `<button class="btn" id="borrar">Borrar este ejercicio</button>` : ""}
+        </div>
+        <div id="aviso-datos" class="aviso" ${estado.error ? "" : "hidden"}>${esc(estado.error || "")}</div>
+      </div>
+    </section>
+    <section>
+      <div class="modo">
+        <h3>${estado.modo === "juego" ? "Resuélvelo paso a paso" : "Memoria de cálculo"}</h3>
+        <div style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap">
+          ${estado.modo === "juego" ? `<span class="marcador">${aciertos}/${hechos} acertados · paso ${Math.min(estado.actual + 1, total)} de ${total}</span>` : ""}
+          <div class="seg" role="group" aria-label="Modo">
+            <button type="button" data-modo="juego" aria-pressed="${estado.modo === "juego"}">Paso a paso</button>
+            <button type="button" data-modo="memoria" aria-pressed="${estado.modo === "memoria"}">Memoria completa</button>
+          </div>
+        </div>
+      </div>
+      ${estado.modo === "juego" ? `<div class="barra-prog"><i style="width:${total ? (hechos / total) * 100 : 0}%"></i></div>` : ""}
+      <ol class="pasos">${estado.pasos.map((p, i) => pasoHTML(p, i)).join("")}</ol>
+      ${estado.modo === "juego" && hechos === total && total ? `<p style="margin-top:1rem"><b>Terminado.</b> Has acertado ${aciertos} de ${total} pasos a la primera o tras corregir. Cambia los datos para practicar otra variante.</p>` : ""}
+    </section>`;
+
+  $("#datos").addEventListener("change", (ev) => {
+    const el = ev.target; const k = el.dataset.k; if (!k) return;
+    estado.datos[k] = el.type === "checkbox" ? el.checked : el.tagName === "SELECT" ? el.value : parseFloat(el.value);
+    recalcular();
+  });
+  $("#datos").addEventListener("submit", (ev) => ev.preventDefault());
+  $("#restaurar").addEventListener("click", () => abrir(estado.id));
+  $("#guardar").addEventListener("click", guardarNuevo);
+  $("#borrar")?.addEventListener("click", borrar);
+  $("#hoja").querySelectorAll("[data-modo]").forEach((b) => b.addEventListener("click", () => { estado.modo = b.dataset.modo; pintarHoja(); }));
+  const inp = $("#resp-in");
+  if (inp) {
+    $("#resp-ok").addEventListener("click", comprobar);
+    $("#resp-ver").addEventListener("click", verSolucion);
+    inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); comprobar(); } });
+    inp.focus({ preventScroll: true });
+  }
+  $("#hoja").querySelectorAll("[data-opc]").forEach((b) => b.addEventListener("click", () => comprobar(b.dataset.opc)));
+}
+
+function valorTxt(p) {
+  if (p.tipo === "opcion") return typeof p.valor === "number" ? `Clase ${p.valor}` : `${p.valor}`;
+  return `${fmt(p.valor, p.dec)}${p.unidad ? " " + p.unidad : ""}`;
+}
+
+function pasoHTML(p, i) {
+  const r = estado.res[i];
+  const juego = estado.modo === "juego";
+  const visible = !juego || r.estado !== "pendiente" || p.tipo === "info" && i === estado.actual;
+  let cls = "paso";
+  if (juego) cls += r.estado === "ok" ? " ok" : r.estado === "visto" ? " visto" : i === estado.actual ? " actual" : " futuro";
+  const verdict = /CUMPLE/.test(p.sustitucion || "") ? (/NO CUMPLE/.test(p.sustitucion) ? "nocumple" : "cumple") : "";
+  const cabeza = `<div class="tit">${esc(p.titulo)}</div><div class="ref">${esc(p.ref || "")}</div>`;
+  let cuerpo = "";
+  if (p.formula) cuerpo += `<div class="formula">${p.formula}</div>`;
+  if (visible) {
+    if (p.sustitucion) cuerpo += `<div class="sust ${verdict}">${p.sustitucion}</div>`;
+    cuerpo += `<div><span class="sim">${p.simbolo}</span> = <span class="valor">${valorTxt(p)}</span>${r.estado === "visto" ? ` <span class="fb bad">solución vista</span>` : ""}</div>`;
+    if (p.nota) cuerpo += `<div class="nota">${p.nota}</div>`;
+  } else if (juego && i === estado.actual) {
+    if (p.nota && p.tipo === "opcion") cuerpo += `<div class="nota">${p.nota}</div>`;
+    if (p.tipo === "opcion") {
+      cuerpo += `<div class="resp"><span class="sim">${p.simbolo}:</span>${p.opciones.map((o) => `<button type="button" class="btn" data-opc="${esc(o)}">${typeof o === "number" ? "Clase " + o : esc(o)}</button>`).join("")}
+        <button type="button" class="btn" id="resp-ver">Ver solución</button><span id="fb"></span></div>`;
+    } else {
+      cuerpo += `<div class="resp"><label class="sim" for="resp-in">${p.simbolo} =</label><input id="resp-in" inputmode="decimal" autocomplete="off" value="${esc(r.valor)}">
+        <span class="u">${esc(p.unidad || "")}</span><button type="button" class="btn pri" id="resp-ok">Comprobar</button>
+        <button type="button" class="btn" id="resp-ver">Ver solución</button><span id="fb">${r.intentos ? `<span class="fb bad">Revisa el cálculo (${r.intentos} ${r.intentos === 1 ? "intento" : "intentos"})</span>` : ""}</span></div>`;
+      if (p.nota && r.intentos) cuerpo += `<div class="nota">Pista: ${p.nota}</div>`;
+    }
+  }
+  return `<li class="${cls}">${cabeza}<div class="cuerpo">${cuerpo}</div></li>`;
+}
+
+function avanzar() {
+  // Los pasos informativos se muestran solos.
+  estado.actual++;
+  while (estado.actual < estado.pasos.length && estado.pasos[estado.actual].tipo === "info") {
+    estado.res[estado.actual].estado = "ok";
+    estado.actual++;
+  }
+  pintarHoja();
+  const li = $("#hoja .paso.actual");
+  li?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
+function comprobar(opcion) {
+  const i = estado.actual; const p = estado.pasos[i]; const r = estado.res[i];
+  let ok;
+  if (p.tipo === "opcion") ok = String(opcion) === String(p.valor);
+  else {
+    const txt = $("#resp-in").value.trim().replace(/\s/g, "").replace(",", ".");
+    r.valor = $("#resp-in").value;
+    const x = parseFloat(txt);
+    if (!Number.isFinite(x)) { $("#fb").innerHTML = `<span class="fb bad">Escribe un número (puedes usar coma decimal)</span>`; return; }
+    const tolAbs = Math.max((p.tol ?? 0.01) * Math.abs(p.valor), 0.5 * 10 ** -(p.dec ?? 2));
+    ok = Math.abs(x - p.valor) <= tolAbs;
+  }
+  if (ok) { r.estado = "ok"; avanzar(); return; }
+  r.intentos++;
+  if (p.tipo === "opcion") { $("#fb").innerHTML = `<span class="fb bad">No es correcto. ${p.formula ? "Revisa: " + p.formula : ""}</span>`; return; }
+  pintarHoja();
+}
+
+function verSolucion() { estado.res[estado.actual].estado = "visto"; avanzar(); }
+
+// ---------- Guardar, exportar, importar ----------
+function guardarNuevo() {
+  const base = todos().find((x) => x.id === estado.id);
+  const n = propios.length + 1;
+  const nuevo = { id: `propio-${Date.now()}`, propio: true, tema: base.tema, tipo: base.tipo, ref: `Basado en ${base.ref || base.titulo}`,
+    titulo: `${base.titulo.replace(/ \(variante \d+\)$/, "")} (variante ${n})`, enunciado: base.enunciado, datos: structuredClone(estado.datos) };
+  propios.push(nuevo);
+  const ok = guardarPropios(propios);
+  estado.id = nuevo.id;
+  pintarBiblioteca();
+  if (!ok) mostrarDialogo("No se ha podido guardar en este navegador", "El navegador no permite guardar datos aquí. Copia este texto y guárdalo para importarlo más tarde.", JSON.stringify([nuevo], null, 2), false);
+}
+
+function borrar() {
+  propios = propios.filter((x) => x.id !== estado.id);
+  guardarPropios(propios);
+  abrir(EJERCICIOS[0].id);
+}
+
+function mostrarDialogo(tit, txt, contenido, conImport) {
+  $("#dlg-tit").textContent = tit; $("#dlg-txt").textContent = txt; $("#dlg-area").value = contenido;
+  $("#dlg-acc").innerHTML = conImport
+    ? `<button class="btn" value="cancel">Cancelar</button><button class="btn pri" id="dlg-imp" value="ok">Importar</button>`
+    : `<button class="btn" type="button" id="dlg-copiar">Copiar</button><button class="btn pri" value="ok">Cerrar</button>`;
+  $("#dlg-copiar")?.addEventListener("click", () => {
+    navigator.clipboard?.writeText($("#dlg-area").value).then(() => { $("#dlg-copiar").textContent = "Copiado"; },
+      () => { $("#dlg-area").select(); });
+  });
+  $("#dlg-imp")?.addEventListener("click", (ev) => {
+    try {
+      const l = JSON.parse($("#dlg-area").value);
+      const arr = (Array.isArray(l) ? l : [l]).filter((x) => x && TIPOS[x.tipo] && x.datos);
+      if (!arr.length) throw new Error();
+      for (const x of arr) { x.propio = true; x.id = x.id && !todos().some((y) => y.id === x.id) ? x.id : `propio-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`; x.titulo ||= "Ejercicio importado"; x.tema ||= "Mis ejercicios"; }
+      propios.push(...arr); guardarPropios(propios); pintarBiblioteca();
+    } catch { ev.preventDefault(); $("#dlg-txt").textContent = "El texto no es una lista de ejercicios válida. Pega el contenido exportado tal cual."; }
+  });
+  $("#dlg").showModal();
+}
+function exportar() { mostrarDialogo("Exportar mis ejercicios", propios.length ? "Copia este texto y guárdalo en un archivo. Lo puedes importar en otro navegador." : "Todavía no has guardado ejercicios propios. Cambia los datos de uno y pulsa «Guardar como ejercicio nuevo».", JSON.stringify(propios, null, 2), false); }
+function importar() { mostrarDialogo("Importar ejercicios", "Pega aquí el texto que exportaste.", "", true); }
+
+// ---------- Esquemas SVG ----------
+function apoyoArt(x, y, abajo = true) {
+  const s = abajo ? 1 : -1;
+  return `<g class="apoyo"><circle cx="${x}" cy="${y}" r="4"/><path d="M${x} ${y + 4 * s} L${x - 10} ${y + 18 * s} L${x + 10} ${y + 18 * s} Z"/><path d="M${x - 14} ${y + 18 * s} H${x + 14}"/></g>`;
+}
+function flecha(x1, y1, x2, y2) {
+  const a = Math.atan2(y2 - y1, x2 - x1), h = 7;
+  return `<g class="carga"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><path d="M${x2} ${y2} L${x2 - h * Math.cos(a - 0.4)} ${y2 - h * Math.sin(a - 0.4)} L${x2 - h * Math.cos(a + 0.4)} ${y2 - h * Math.sin(a + 0.4)} Z"/></g>`;
+}
+function cota(x1, y1, x2, y2, txt, off = 0) {
+  const v = x1 === x2;
+  const tx = v ? x1 - 8 : (x1 + x2) / 2, ty = v ? (y1 + y2) / 2 : y1 - 6;
+  return `<g><path class="dim" d="M${x1} ${y1} L${x2} ${y2} M${v ? x1 - 4 : x1} ${v ? y1 : y1 - 4} l${v ? 8 : 0} ${v ? 0 : 8} M${v ? x2 - 4 : x2} ${v ? y2 : y2 - 4} l${v ? 8 : 0} ${v ? 0 : 8}"/>
+    <text class="dimtxt" x="${tx}" y="${ty}" text-anchor="${v ? "end" : "middle"}" ${v ? `transform="rotate(-90 ${tx} ${ty})"` : ""}>${txt}</text></g>`;
+}
+function seccionI(nombre, cx, cy, escala = 0.32) {
+  let p; try { p = perfil(nombre); } catch { return ""; }
+  const h = p.h * escala, b = p.b * escala, tw = Math.max(p.tw * escala, 1.5), tf = Math.max(p.tf * escala, 2);
+  const x = cx - b / 2, y = cy - h / 2;
+  return `<g><path class="seccion" d="M${x} ${y} h${b} v${tf} h${-(b - tw) / 2} v${h - 2 * tf} h${(b - tw) / 2} v${tf} h${-b} v${-tf} h${(b - tw) / 2} v${-(h - 2 * tf)} h${-(b - tw) / 2} Z"/>
+    <text x="${cx}" y="${y + h + 16}" text-anchor="middle">${esc(p.nombre)}</text>
+    <text class="dimtxt" x="${cx}" y="${y + h + 30}" text-anchor="middle">h=${p.h} b=${p.b}</text>
+    <text class="dimtxt" x="${cx + b / 2 + 4}" y="${cy + 4}">y</text><path class="dim" d="M${x - 8} ${cy} H${x + b + 2}" stroke-dasharray="3 3"/>
+    <path class="dim" d="M${cx} ${y - 8} V${y + h + 4}" stroke-dasharray="3 3"/><text class="dimtxt" x="${cx + 4}" y="${y - 10}">z</text></g>`;
+}
+
+// Sección C con reborde (línea media). partes: tramos eficaces por elemento [[desde, hasta, reducido?], ...]
+function seccionCSvg(g, x0, y0, sc, ef) {
+  const { hp, bp1, bp2, cp } = g;
+  const seg = (xa, ya, xb, yb, cls) => `<line x1="${xa}" y1="${ya}" x2="${xb}" y2="${yb}" class="${cls}"/>`;
+  const tramo = (fx, L, partes) => { // fx(u) → [x, y] a lo largo del elemento
+    let o = seg(...fx(0), ...fx(L), "cf-bruta");
+    for (const [a, b, red] of partes ?? [[0, L]]) o += seg(...fx(a), ...fx(b), red ? "cf-red" : "cf-eff");
+    return o;
+  };
+  const yb = y0 + hp * sc;
+  let o = "";
+  o += tramo((u) => [x0 + u * sc, y0], bp1, ef?.ala1);
+  o += tramo((u) => [x0 + bp1 * sc, y0 + u * sc], cp, ef?.lab1);
+  o += tramo((u) => [x0, y0 + u * sc], hp, ef?.alma);
+  o += tramo((u) => [x0 + u * sc, yb], bp2, ef?.ala2);
+  o += tramo((u) => [x0 + bp2 * sc, yb - u * sc], cp, ef?.lab2);
+  return o;
+}
+function leyendaCF(x, y) {
+  return `<line x1="${x}" y1="${y}" x2="${x + 22}" y2="${y}" class="cf-eff"/><text class="dimtxt" x="${x + 28}" y="${y + 4}">eficaz</text>
+    <line x1="${x}" y1="${y + 16}" x2="${x + 22}" y2="${y + 16}" class="cf-red"/><text class="dimtxt" x="${x + 28}" y="${y + 20}">χ<tspan font-size="8" dy="3">d</tspan><tspan dy="-3">·t (reducido)</tspan></text>
+    <line x1="${x}" y1="${y + 32}" x2="${x + 22}" y2="${y + 32}" class="cf-bruta"/><text class="dimtxt" x="${x + 28}" y="${y + 36}">no eficaz</text>`;
+}
+
+function esquema(tipo, d) {
+  const W = 560, H = 330;
+  let s = "";
+  if (tipo === "pilar_compresion") {
+    const top = 50, bot = 280, x1 = 150, x2 = 330;
+    const H_ = bot - top;
+    s += flecha(x1, 10, x1, top - 4) + `<text class="cargatxt" x="${x1 + 10}" y="24">N<tspan font-size="9" dy="3">Ed</tspan><tspan dy="-3"> = ${fmt(d.NEd, 0)} kN</tspan></text>`;
+    s += `<line class="barra" x1="${x1}" y1="${top}" x2="${x1}" y2="${bot}"/>` + apoyoArt(x1, bot) + `<g class="apoyo"><circle cx="${x1}" cy="${top}" r="4"/><path d="M${x1 + 6} ${top} h14 M${x1 + 20} ${top - 8} v16"/></g>`;
+    s += cota(x1 - 40, top, x1 - 40, bot, `L = ${fmt(d.L, 2)} m`);
+    s += `<text x="${x1}" y="${bot + 40}" text-anchor="middle">Plano y (fuerte): L<tspan font-size="9" dy="3">cr,y</tspan><tspan dy="-3"> = ${fmt(d.beta_y * d.L, 2)} m</tspan></text>`;
+    s += `<line class="barra" x1="${x2}" y1="${top}" x2="${x2}" y2="${bot}"/>` + apoyoArt(x2, bot);
+    const n = Math.max(1, Math.round(d.L / d.Lcr_z));
+    for (let k = 0; k <= n; k++) { const y = top + (H_ * k) / n; if (k < n) s += `<path class="arr" d="M${x2 + 6} ${y} h22 M${x2 + 28} ${y - 6} l6 6 l-6 6"/>`; }
+    s += cota(x2 + 60, bot - H_ / n, x2 + 60, bot, `L<tspan font-size="9" dy="3">cr,z</tspan><tspan dy="-3"> = ${fmt(d.Lcr_z, 2)} m</tspan>`);
+    s += `<text x="${x2}" y="${bot + 40}" text-anchor="middle">Plano z (débil)</text>`;
+    s += `<text class="dimtxt" x="${x2 + 40}" y="${top - 12}">arriostramientos</text>`;
+    s += seccionI(d.perfil, 490, 150);
+  } else if (tipo === "pilar_portico") {
+    const xc = 230, y0 = 30, y1 = 110, y2 = 230, y3 = 310, Lv = 170;
+    s += `<line class="barra2" x1="${xc}" y1="${y0}" x2="${xc}" y2="${y1}"/><line class="barra" x1="${xc}" y1="${y1}" x2="${xc}" y2="${y2}"/><line class="barra2" x1="${xc}" y1="${y2}" x2="${xc}" y2="${y3}"/>`;
+    for (const y of [y1, y2]) s += `<line class="barra2" x1="${xc - Lv}" y1="${y}" x2="${xc + Lv}" y2="${y}"/>`;
+    s += `<text x="${xc + 8}" y="${(y0 + y1) / 2}">${esc(d.perfil_sup)} · ${fmt(d.L_sup, 2)} m</text>`;
+    s += `<text x="${xc + 8}" y="${(y1 + y2) / 2}" font-weight="600">${esc(d.perfil)} · ${fmt(d.L, 2)} m</text>`;
+    s += `<text x="${xc + 8}" y="${(y2 + y3) / 2}">${esc(d.perfil_inf)} · ${fmt(d.L_inf, 2)} m</text>`;
+    s += `<text x="${xc - Lv}" y="${y1 - 6}">${esc(d.viga_sup)}</text><text x="${xc - Lv}" y="${y2 - 6}">${esc(d.viga_inf)}</text>`;
+    s += cota(xc - Lv, y2 + 55, xc - 20, y2 + 55, `L<tspan font-size="9" dy="3">viga</tspan><tspan dy="-3"> = ${fmt(d.Lv, 2)} m</tspan>`);
+    s += `<text x="${xc - 8}" y="${y1 + 18}" text-anchor="end">η₁</text><text x="${xc - 8}" y="${y2 - 8}" text-anchor="end">η₂</text>`;
+    s += `<text class="cargatxt" x="${xc - Lv}" y="${y3 + 12}">N<tspan font-size="9" dy="3">Ed</tspan><tspan dy="-3"> = ${fmt(d.NEd, 0)} kN</tspan></text>`;
+    s += `<text x="${xc - Lv}" y="${y0 + 6}" font-weight="600">${d.traslacional ? "Pórtico traslacional" : "Pórtico intraslacional"}</text>`;
+    s += seccionI(d.perfil, 490, 160, 0.45);
+  } else if (tipo === "pilar_flexocompresion") {
+    const x = 250, top = 60, bot = 290;
+    s += flecha(x, 14, x, top - 6) + `<text class="cargatxt" x="${x + 10}" y="28">N<tspan font-size="9" dy="3">Ed</tspan><tspan dy="-3"> = ${fmt(d.NEd, 1)} kN</tspan></text>`;
+    s += `<line class="barra" x1="${x}" y1="${top}" x2="${x}" y2="${bot}"/>` + apoyoArt(x, bot);
+    s += `<line class="barra2" x1="${x}" y1="${top}" x2="${x + 120}" y2="${top - 12}"/><text class="dimtxt" x="${x + 60}" y="${top - 18}">dintel</text>`;
+    const sc = 80 / Math.max(Math.abs(d.MEd), 1);
+    const mt = d.MEd * sc, mb = d.MEd * d.psi * sc;
+    s += `<path d="M${x} ${top} L${x - mt} ${top} L${x - mb} ${bot} L${x} ${bot} Z" fill="color-mix(in srgb, var(--load) 18%, transparent)" stroke="var(--load)" stroke-width="1.2"/>`;
+    s += `<text class="cargatxt" x="${x - mt - 6}" y="${top + 14}" text-anchor="end">M<tspan font-size="9" dy="3">y,Ed</tspan><tspan dy="-3"> = ${fmt(d.MEd, 0)} kNm</tspan></text>`;
+    s += `<text class="dimtxt" x="${x - Math.abs(mb) - 6}" y="${bot - 6}" text-anchor="end">ψ·M = ${fmt(d.MEd * d.psi, 0)}</text>`;
+    s += cota(x + 60, top, x + 60, bot, `L = ${fmt(d.L, 2)} m`);
+    s += `<text class="dimtxt" x="${x + 80}" y="${bot + 26}">L<tspan font-size="9" dy="3">cr,y</tspan><tspan dy="-3"> = ${fmt(d.Lcr_y, 2)} m · L</tspan><tspan font-size="9" dy="3">cr,z</tspan><tspan dy="-3"> = ${fmt(d.Lcr_z, 2)} m</tspan></text>`;
+    s += seccionI(d.perfil, 470, 160, 0.3);
+  } else if (tipo === "placa_base") {
+    let pr; try { pr = perfil(d.perfil); } catch { pr = null; }
+    const c = (estado.pasos.find((p) => p.simbolo === "c") || {}).valor || 0;
+    const sc = 200 / Math.max(d.hp, d.bp);
+    const cx = 200, cy = 165, W_ = d.hp * sc, H_ = d.bp * sc;
+    s += `<rect x="${cx - W_ / 2 - 40}" y="${cy - H_ / 2 - 40}" width="${W_ + 80}" height="${H_ + 80}" fill="var(--grid)" stroke="var(--line)"/>`;
+    s += `<rect x="${cx - W_ / 2}" y="${cy - H_ / 2}" width="${W_}" height="${H_}" fill="var(--paper)" stroke="var(--ink)" stroke-width="1.4"/>`;
+    if (pr) {
+      const h = pr.h * sc, b = pr.b * sc, tf = pr.tf * sc, tw = pr.tw * sc, cc = c * sc;
+      const ef = `fill="color-mix(in srgb, var(--ok) 25%, transparent)" stroke="var(--ok)" stroke-dasharray="3 2"`;
+      s += `<rect x="${cx - h / 2 - Math.min(cc, (W_ - h) / 2)}" y="${cy - b / 2 - Math.min(cc, (H_ - b) / 2)}" width="${Math.min(cc, (W_ - h) / 2) + tf + cc}" height="${b + 2 * Math.min(cc, (H_ - b) / 2)}" ${ef}/>`;
+      s += `<rect x="${cx + h / 2 - tf - cc}" y="${cy - b / 2 - Math.min(cc, (H_ - b) / 2)}" width="${Math.min(cc, (W_ - h) / 2) + tf + cc}" height="${b + 2 * Math.min(cc, (H_ - b) / 2)}" ${ef}/>`;
+      s += `<rect x="${cx - h / 2 + tf + cc}" y="${cy - tw / 2 - cc}" width="${Math.max(0, h - 2 * (tf + cc))}" height="${tw + 2 * cc}" ${ef}/>`;
+      s += `<path class="seccion" d="M${cx - h / 2} ${cy - b / 2} h${tf} v${(b - tw) / 2} h${h - 2 * tf} v${-(b - tw) / 2} h${tf} v${b} h${-tf} v${-(b - tw) / 2} h${-(h - 2 * tf)} v${(b - tw) / 2} h${-tf} Z"/>`;
+    }
+    s += cota(cx - W_ / 2, cy + H_ / 2 + 60, cx + W_ / 2, cy + H_ / 2 + 60, `h<tspan font-size="9" dy="3">p</tspan><tspan dy="-3"> = ${d.hp} mm</tspan>`);
+    s += cota(cx + W_ / 2 + 60, cy - H_ / 2, cx + W_ / 2 + 60, cy + H_ / 2, `b<tspan font-size="9" dy="3">p</tspan><tspan dy="-3"> = ${d.bp} mm</tspan>`);
+    s += `<g font-size="11"><rect x="400" y="60" width="12" height="12" fill="color-mix(in srgb, var(--ok) 25%, transparent)" stroke="var(--ok)" stroke-dasharray="3 2"/><text x="418" y="70">área eficaz</text>
+      <text x="400" y="92">(T equivalentes)</text><text x="400" y="118">c = ${fmt(c, 1)} mm</text><text x="400" y="140">${esc(d.perfil)}</text><text x="400" y="160">C${d.fck}/${Math.round(d.fck * 1.2)} · ${esc(d.acero)}</text>
+      <text class="cargatxt" x="400" y="186">N<tspan font-size="9" dy="3">j,Ed</tspan><tspan dy="-3"> = ${fmt(d.NEd, 0)} kN</tspan></text></g>`;
+  } else if (tipo === "union_chapa_frontal") {
+    const sc = 0.85, cx = 150, cy = 165;
+    const W_ = d.bp * sc, H_ = d.hp * sc;
+    let vg; try { vg = perfil(d.viga); } catch {}
+    s += `<rect x="${cx - W_ / 2}" y="${cy - H_ / 2}" width="${W_}" height="${H_}" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>`;
+    if (vg) s += `<rect x="${cx - vg.tw * sc / 2 - d.a}" y="${cy - H_ / 2 - 10}" width="${vg.tw * sc + 2 * d.a}" height="${H_ + 20}" fill="var(--ink)" opacity=".75"/>`;
+    const n1 = Math.max(1, Math.round(d.n1));
+    const r0 = 5;
+    for (let i = 0; i < n1; i++) for (const sgn of [-1, 1]) {
+      const x = cx + sgn * d.p3 * sc / 2, y = cy - H_ / 2 + (d.e1 + i * d.p1) * sc;
+      s += `<circle cx="${x}" cy="${y}" r="${r0 + 2}" fill="var(--paper)" stroke="var(--ink)" stroke-width="1.4"/><path d="M${x - 9} ${y} h18 M${x} ${y - 9} v18" stroke="var(--muted)" stroke-width=".8"/>`;
+    }
+    s += cota(cx - W_ / 2, cy + H_ / 2 + 30, cx + W_ / 2, cy + H_ / 2 + 30, `b<tspan font-size="9" dy="3">p</tspan><tspan dy="-3"> = ${d.bp}</tspan>`);
+    s += cota(cx - W_ / 2 - 30, cy - H_ / 2, cx - W_ / 2 - 30, cy + H_ / 2, `h<tspan font-size="9" dy="3">p</tspan><tspan dy="-3"> = ${d.hp}</tspan>`);
+    s += cota(cx - d.p3 * sc / 2, cy - H_ / 2 - 16, cx + d.p3 * sc / 2, cy - H_ / 2 - 16, `p₃ = ${d.p3}`);
+    // Alzado lateral
+    const x2 = 390, top = 40, bot = 300, ys = cy - H_ / 2;
+    s += `<rect x="${x2 - 30}" y="${top}" width="14" height="${bot - top}" fill="var(--grid)" stroke="var(--muted)"/><text class="dimtxt" x="${x2 - 23}" y="${bot + 16}" text-anchor="middle">${esc(d.pilar)}</text>`;
+    s += `<rect x="${x2 - 16}" y="${ys}" width="${Math.max(3, d.tp * 0.8)}" height="${H_}" fill="var(--accent)"/>`;
+    if (vg) { const hv = vg.h * sc; s += `<rect x="${x2 - 16 + Math.max(3, d.tp * 0.8)}" y="${cy - hv / 2}" width="140" height="${hv}" fill="none" stroke="var(--accent)" stroke-width="1.5"/><text x="${x2 + 50}" y="${cy + 4}" text-anchor="middle">${esc(d.viga)}</text>`; }
+    s += flecha(x2 + 70, cy - 70, x2 + 70, cy - 30) + `<text class="cargatxt" x="${x2 + 76}" y="${cy - 60}">V<tspan font-size="9" dy="3">Ed</tspan><tspan dy="-3"> = ${d.VEd} kN</tspan></text>`;
+    s += `<text class="dimtxt" x="${cx - W_ / 2}" y="${cy + H_ / 2 + 56}">${2 * n1} × ${esc(d.tornillo)} ${esc(d.grado)} · t<tspan font-size="9" dy="3">p</tspan><tspan dy="-3"> = ${d.tp} mm · a = ${d.a} mm</tspan></text>`;
+  } else if (tipo === "cargas_cubierta") {
+    const val = (k) => (estado.pasos.find((p) => p.simbolo === k) || {}).valor;
+    const xL = 80, xR = 440, yb = 300;
+    const hm = 170, hc = hm - Math.tan((d.alfa * Math.PI) / 180) * 180;
+    const yA = yb - hc, yC = yb - hm, xC = (xL + xR) / 2;
+    s += `<path class="barra" d="M${xL} ${yb} V${yA} L${xC} ${yC} L${xR} ${yA} V${yb}"/>`;
+    s += apoyoArt(xL, yb) + apoyoArt(xR, yb);
+    const lbl = (x, y, z, anchor = "middle") => { const w = val(`w<sub>${z}</sub>`); return `<text class="cargatxt" x="${x}" y="${y}" text-anchor="${anchor}">${z}: ${w !== undefined ? fmt(w, 2) : "?"}</text>`; };
+    for (let k = 0; k < 4; k++) s += flecha(xL - 36, yb - 30 - k * 30, xL - 6, yb - 30 - k * 30);
+    s += lbl(xL - 40, yb - 4, "D", "middle");
+    for (let k = 0; k < 4; k++) s += flecha(xR + 6, yb - 30 - k * 30, xR + 36, yb - 30 - k * 30);
+    s += lbl(xR + 34, yb - 4, "E", "middle");
+    const roof = (t) => [xL + (xC - xL) * t, yA + (yC - yA) * t];
+    const roof2 = (t) => [xC + (xR - xC) * t, yC + (yA - yC) * t];
+    for (const t of [0.05, 0.4, 0.7]) { const [x, y] = roof(t); s += flecha(x, y - 4, x, y - 30); }
+    for (const t of [0.3, 0.6, 0.9]) { const [x, y] = roof2(t); s += flecha(x, y - 4, x, y - 30); }
+    s += lbl(roof(0.05)[0], roof(0.05)[1] - 36, "G") + lbl(roof(0.55)[0], roof(0.55)[1] - 36, "H") + lbl(roof2(0.3)[0], roof2(0.3)[1] - 36, "J") + lbl(roof2(0.8)[0], roof2(0.8)[1] - 36, "I");
+    s += `<path class="carga" d="M10 60 h40" /><path class="carga" d="M50 60 l-8 -4 v8 z"/><text class="cargatxt" x="10" y="52">viento</text>`;
+    s += cota(xL, yb + 22, xR, yb + 22, `d = ${fmt(d.d, 2)} m`);
+    s += cota(xR + 70, yC, xR + 70, yb, `h = ${fmt(d.h, 2)} m`);
+    s += `<text class="dimtxt" x="${xL + 12}" y="${yA + 20}">α = ${fmt(d.alfa, 1)}°</text>`;
+    s += `<text class="dimtxt" x="${xC}" y="20" text-anchor="middle">Cargas de viento por pórtico [kN/m], s = ${fmt(d.s, 2)} m, c<tspan font-size="9" dy="3">pi</tspan><tspan dy="-3"> = ${fmt(d.cpi, 1)}</tspan></text>`;
+  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante"].includes(tipo)) {
+    const x0 = 40, x1 = 400, yb = 170;
+    const n = 14;
+    for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n; s += flecha(x, yb - 55, x, yb - 6); }
+    s += `<path class="carga" d="M${x0} ${yb - 55} H${x1}" fill="none"/>`;
+    const val = (...ss) => (estado.pasos.find((p) => ss.includes(p.simbolo)) || {}).valor;
+    const G = val("G<sub>k</sub>", "G"), Q = val("Q<sub>k</sub>", "Q<sub>S</sub>");
+    s += `<text class="cargatxt" x="${(x0 + x1) / 2}" y="${yb - 64}" text-anchor="middle">G<tspan font-size="9" dy="3">k</tspan><tspan dy="-3"> = ${G ? fmt(G, 2) : "?"} · Q</tspan><tspan font-size="9" dy="3">k</tspan><tspan dy="-3"> = ${Q ? fmt(Q, 2) : "?"} kN/m</tspan></text>`;
+    s += `<line class="barra" x1="${x0}" y1="${yb}" x2="${x1}" y2="${yb}"/>` + apoyoArt(x0, yb + 4) + apoyoArt(x1, yb + 4);
+    s += cota(x0, yb + 60, x1, yb + 60, `L = ${fmt(d.L, 2)} m`);
+    if (tipo === "viga_arriostrada") {
+      const nc = Math.max(1, Math.round(d.L / d.Lc_sup));
+      for (let k = 1; k < nc; k++) { const x = x0 + ((x1 - x0) * k) / nc; s += `<rect x="${x - 4}" y="${yb - 12}" width="8" height="8" fill="var(--accent)"/>`; }
+      const nt = Math.max(1, Math.round(d.L / d.Lc_inf));
+      for (let k = 1; k < nt; k++) { const x = x0 + ((x1 - x0) * k) / nt; s += `<circle cx="${x}" cy="${yb + 9}" r="5" fill="none" stroke="var(--ok)" stroke-width="2"/>`; }
+      s += `<g font-size="11"><rect x="${x0}" y="${yb + 82}" width="8" height="8" fill="var(--accent)"/><text x="${x0 + 14}" y="${yb + 90}">correas cada ${fmt(d.Lc_sup, 2)} m (ala sup.)</text>
+        <circle cx="${x0 + 4}" cy="${yb + 104}" r="5" fill="none" stroke="var(--ok)" stroke-width="2"/><text x="${x0 + 14}" y="${yb + 108}">tornapuntas cada ${fmt(d.Lc_inf, 2)} m (ala inf.)</text></g>`;
+    } else if (tipo === "correa") {
+      let path = `M${x0} ${yb - 14}`;
+      for (let x = x0; x < x1; x += 24) path += ` h6 l3 -8 h6 l3 8 h6`;
+      s += `<path d="${path}" fill="none" stroke="var(--muted)" stroke-width="1.5"/>`;
+      const Qw = val("Q<sub>W</sub>");
+      s += `<text class="cargatxt" x="${x0}" y="${yb + 82}">succión Q<tspan font-size="9" dy="3">W</tspan><tspan dy="-3"> = ${Qw ? fmt(Qw, 2) : "?"} kN/m ↑</tspan></text>`;
+      s += `<text class="dimtxt" x="${x0}" y="${yb + 104}">Chapa grecada de ${fmt(d.t_chapa, 2)} mm fijada al ala superior</text>`;
+    } else {
+      s += `<text class="dimtxt" x="${x0}" y="${yb + 95}">Sin arriostramiento lateral intermedio${d.carga_en_ala_sup ? " · carga en el ala superior" : ""}</text>`;
+    }
+    s += `<text class="dimtxt" x="${x0}" y="${yb + 125}">Separación s = ${fmt(d.separacion ?? d.s, 2)} m · ${esc(d.acero)}</text>`;
+    s += seccionI(d.perfil, 490, 160, 0.32);
+  } else if (tipo === "cordon_empresillado") {
+    // Alzado de media celosía
+    const x0 = 30, yb = 175, n = 10, dx = 30, ta = Math.tan((d.alfa * Math.PI) / 180), hA = 50;
+    const yt = (x) => yb - hA - (x - x0) * Math.max(ta, 0.05) * 1.4;
+    s += `<line class="barra2" x1="${x0 + 15}" y1="${yb}" x2="${x0 + n * dx}" y2="${yb}"/>`;
+    s += `<line class="barra" x1="${x0}" y1="${yt(x0)}" x2="${x0 + n * dx}" y2="${yt(x0 + n * dx)}"/>`;
+    for (let k = 0; k < n; k++) { const xa = x0 + k * dx, xm = xa + dx / 2; s += `<path class="barra2" d="M${xa} ${yt(xa)} L${xm} ${yb} L${xa + dx} ${yt(xa + dx)}" fill="none" stroke-width="1.2"/>`; }
+    const pc = Math.max(1, Math.round(d.paneles_correa));
+    for (let k = 0; k <= n; k += pc) { const x = x0 + k * dx; s += `<rect x="${x - 4}" y="${yt(x) - 9}" width="8" height="7" fill="var(--accent)"/>`; }
+    s += cota(x0, yb + 22, x0 + dx, yb + 22, `${fmt(d.panel, 2)} m`);
+    s += `<text class="dimtxt" x="${x0 + 2 * dx}" y="${yb + 36}">■ correas cada ${pc} paneles · pendiente ${fmt(d.alfa, 0)}°</text>`;
+    s += `<text class="cargatxt" x="${x0 + 3 * dx}" y="${yt(x0 + 3 * dx) - 18}">N<tspan font-size="9" dy="3">Ed</tspan><tspan dy="-3"> = ${fmt(d.NEd, 0)} kN</tspan></text>`;
+    // Sección armada vista en planta (cordón con presillas)
+    const yp = 270, a_ = 60, L_ = 330;
+    s += `<rect x="${x0}" y="${yp - 22}" width="${L_}" height="8" fill="var(--accent-soft)" stroke="var(--accent)"/><rect x="${x0}" y="${yp + 14}" width="${L_}" height="8" fill="var(--accent-soft)" stroke="var(--accent)"/>`;
+    for (let x = x0 + 15; x < x0 + L_; x += a_) s += `<rect x="${x - 6}" y="${yp - 14}" width="12" height="28" fill="var(--ink)" opacity=".6"/>`;
+    s += cota(x0 + 15, yp + 44, x0 + 15 + a_, yp + 44, `a = ${fmt(d.a, 2)} m`);
+    s += `<text class="dimtxt" x="${x0}" y="${yp - 32}">Vista en planta: dos U unidas por presillas</text>`;
+    // Sección transversal
+    let ch, pr; try { ch = perfilU(d.cordon); pr = perfilU(d.presilla); } catch {}
+    if (ch && pr) {
+      const sc = 0.55, cx = 470, cy = 140, hw = (ch.h * sc) / 2, bw = ch.b * sc, gap = (pr.h * sc) / 2, tf = ch.tf * sc, tw = ch.tw * sc;
+      for (const sg of [-1, 1]) {
+        const xw = cx + sg * gap; // dorso del alma
+        const xi = xw + sg * tw, xe = xw + sg * bw;
+        s += `<path d="M${xw} ${cy - hw} H${xe} V${cy - hw + tf} H${xi} V${cy + hw - tf} H${xe} V${cy + hw} H${xw} Z" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.3"/>`;
+        s += `<circle cx="${xw + sg * ch.ys * sc}" cy="${cy}" r="2.5" fill="var(--ink)"/>`;
+      }
+      s += `<rect x="${cx - gap}" y="${cy - 30}" width="${2 * gap}" height="${pr.tw * sc * 2}" fill="var(--ink)" opacity=".6"/>`;
+      s += cota(cx - gap - ch.ys * sc, cy + hw + 22, cx + gap + ch.ys * sc, cy + hw + 22, `h<tspan font-size="9" dy="3">0</tspan>`);
+      s += `<text class="dimtxt" x="${cx}" y="${cy - hw - 12}" text-anchor="middle">2 × ${esc(d.cordon)} · ${esc(d.acero)}</text><text class="dimtxt" x="${cx}" y="${cy + hw + 52}" text-anchor="middle">presillas ${esc(d.presilla)}</text>`;
+    }
+  } else if (tipo === "barra_celosia") {
+    const x0 = 60, yb = 260, yt0 = 80, L_ = 150;
+    s += `<line class="barra2" x1="${x0 - 20}" y1="${yt0}" x2="${x0 + 2 * L_}" y2="${yt0 - 20}"/><line class="barra2" x1="${x0 - 20}" y1="${yb}" x2="${x0 + 2 * L_}" y2="${yb}"/>`;
+    s += `<line class="barra" x1="${x0 + 40}" y1="${yb}" x2="${x0 + 40 + 80}" y2="${yt0 - 8}"/>`;
+    s += `<path class="barra2" d="M${x0 + 120} ${yt0 - 8} L${x0 + 200} ${yb} L${x0 + 280} ${yt0 - 18}" fill="none" stroke-width="1.2"/>`;
+    s += `<text class="cargatxt" x="${x0 + 130}" y="${(yb + yt0) / 2 + 40}">L = ${fmt(d.L, 2)} m</text>`;
+    s += `<text class="dimtxt" x="${x0}" y="${yb + 30}">En el plano: L<tspan font-size="9" dy="3">cr</tspan><tspan dy="-3"> = ${fmt(d.kplano, 2)}·L (eje débil) · fuera: L<tspan font-size="9" dy="3">cr</tspan><tspan dy="-3"> = L (eje fuerte)</tspan></text>`;
+    s += `<text class="cargatxt" x="${x0}" y="${yb + 54}">N<tspan font-size="9" dy="3">c,Ed</tspan><tspan dy="-3"> = ${fmt(d.NEd, 0)} kN · N</tspan><tspan font-size="9" dy="3">t,Ed</tspan><tspan dy="-3"> = ${fmt(d.NtEd, 0)} kN</tspan></text>`;
+    let p; try { p = perfilU(d.perfil); } catch {}
+    if (p) {
+      const sc = 1.6, cx = 450, cy = 150, hw = (p.h * sc) / 2, bw = p.b * sc, tf = p.tf * sc, tw = p.tw * sc, xw = cx - bw / 2;
+      s += `<path d="M${xw} ${cy - hw} H${xw + bw} V${cy - hw + tf} H${xw + tw} V${cy + hw - tf} H${xw + bw} V${cy + hw} H${xw} Z" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.3"/>`;
+      s += `<text class="dimtxt" x="${cx}" y="${cy + hw + 22}" text-anchor="middle">${esc(d.perfil)} · ${esc(d.acero)}</text>`;
+    }
+  } else if (tipo === "viento_cubierta_cte") {
+    const val = (k) => (estado.pasos.find((p) => p.simbolo === k) || {}).valor;
+    // Alzado transversal
+    const x0 = 30, xb = 250, yb = 150, sc = Math.min(200 / d.d, 90 / (d.hp + (d.d / 2) * (d.pendiente / 100)));
+    const hp = d.hp * sc, hc = hp + (d.d / 2) * (d.pendiente / 100) * sc, xm = x0 + (d.d * sc) / 2, x1 = x0 + d.d * sc;
+    s += `<path class="barra" d="M${x0} ${yb} V${yb - hp} L${xm} ${yb - hc} L${x1} ${yb - hp} V${yb}"/>` + apoyoArt(x0, yb) + apoyoArt(x1, yb);
+    for (let k = 0; k < 4; k++) s += `<path class="arr" d="M${x0 - 28} ${yb - hp + 10 + k * 18} h20 m-6 -5 l6 5 l-6 5"/>`;
+    s += `<text class="cargatxt" x="${x0 - 28}" y="${yb - hp - 6}">viento</text>`;
+    s += cota(x0, yb + 22, x1, yb + 22, `d = ${fmt(d.d, 1)} m`) + cota(x1 + 18, yb, x1 + 18, yb - hp, `${fmt(d.hp, 1)} m`);
+    s += `<text class="dimtxt" x="${xm}" y="${yb - hc - 10}" text-anchor="middle">${fmt(d.pendiente, 0)} %</text>`;
+    s += `<text class="dimtxt" x="${x0}" y="${yb + 52}">Zona ${esc(d.zona)} · grado ${esc(d.grado)}</text>`;
+    // Planta con zonas (viento transversal)
+    const px = 300, py = 30, W_ = 230, H_ = 260, e = Math.min(d.b, 2 * (d.hp + (d.d / 2) * (d.pendiente / 100)));
+    const fx = W_ / d.d, fy = H_ / d.b, e10 = (e / 10) * fx, e4 = Math.min((e / 4) * fy, H_ / 2);
+    const z = (x, y, w, h, t, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}" stroke="var(--muted)" stroke-width=".8"/><text x="${x + w / 2}" y="${y + h / 2 + 4}" text-anchor="middle" font-size="11">${t}</text>`;
+    const cF = "color-mix(in srgb, var(--accent) 45%, transparent)", cG = "color-mix(in srgb, var(--accent) 25%, transparent)", cH = "color-mix(in srgb, var(--accent) 8%, transparent)";
+    s += z(px, py, e10, e4, "F", cF) + z(px, py + H_ - e4, e10, e4, "F", cF) + z(px, py + e4, e10, H_ - 2 * e4, "G", cG);
+    s += z(px + e10, py, W_ / 2 - e10, H_, "H", cH) + z(px + W_ / 2, py, e10, H_, "J", cG) + z(px + W_ / 2 + e10, py, W_ / 2 - e10, H_, "I", cH);
+    s += `<path class="arr" d="M${px - 26} ${py + H_ / 2} h20 m-6 -5 l6 5 l-6 5"/>`;
+    s += `<text class="dimtxt" x="${px + W_ / 2}" y="${py + H_ + 18}" text-anchor="middle">viento transversal · e = ${fmt(e, 2)} m</text>`;
+    const qmax = val("q<sub>e,máx</sub>"), qmin = val("q<sub>e,mín</sub>");
+    if (qmax != null) s += `<text class="cargatxt" x="${x0}" y="${yb + 78}">presión ${fmt(qmax, 2)} · succión ${fmt(qmin, 2)} kN/m²</text>`;
+  } else if (tipo === "correa_cte") {
+    // Sección por el faldón con correas y descomposición de cargas
+    const a = Math.atan(d.pendiente / 100), x0 = 40, y0 = 250, Lf = 300;
+    const x1 = x0 + Lf * Math.cos(a), y1 = y0 - Lf * Math.sin(a);
+    s += `<line class="barra2" x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}"/>`;
+    const nv = Math.max(1, Math.ceil(d.d / 2 / Math.cos(a) / d.smax - 1e-9));
+    for (let i = 0; i <= nv; i++) { const t = i / nv, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t; s += `<rect x="${x - 4}" y="${y - 10}" width="8" height="10" fill="var(--accent)" transform="rotate(${(-a * 180) / Math.PI} ${x} ${y})"/>`; }
+    const cx = x0 + (x1 - x0) * 0.5, cy = y0 + (y1 - y0) * 0.5 - 14;
+    const nx = -Math.sin(a), ny = -Math.cos(a), tx = Math.cos(a), ty = -Math.sin(a);
+    s += flecha(cx + nx * 60, cy + ny * 60, cx, cy) + `<text class="cargatxt" x="${cx + nx * 60 + 6}" y="${cy + ny * 60}">q<tspan font-size="9" dy="3">z</tspan></text>`;
+    s += flecha(cx + tx * 50 - 10, cy + ty * 50 + 30, cx - 10 + tx * 10, cy + ty * 10 + 30) + `<text class="cargatxt" x="${cx + tx * 50}" y="${cy + ty * 50 + 34}">q<tspan font-size="9" dy="3">y</tspan></text>`;
+    s += `<text class="dimtxt" x="${x0}" y="${y0 + 26}">Faldón de ${fmt(d.d / 2 / Math.cos(a), 2)} m · ${nv + 1} correas · pendiente ${fmt(d.pendiente, 0)} %</text>`;
+    // Alzado de la correa continua
+    const ax = 360, ay = 110, ln = 80, nvan = Math.max(1, Math.min(3, Math.round(d.vanos)));
+    s += `<line class="barra" x1="${ax}" y1="${ay}" x2="${ax + nvan * ln}" y2="${ay}"/>`;
+    for (let i = 0; i <= nvan; i++) s += apoyoArt(ax + i * ln, ay);
+    for (let i = 0; i < nvan; i++) for (let j = 1; j < d.n; j++) s += `<circle cx="${ax + i * ln + (ln * j) / d.n}" cy="${ay}" r="4" fill="none" stroke="var(--ok)" stroke-width="2"/>`;
+    s += cota(ax, ay + 34, ax + ln, ay + 34, `l = ${fmt(d.l, 1)} m`);
+    s += `<text class="dimtxt" x="${ax}" y="${ay - 18}">Correa continua de ${nvan} vano${nvan > 1 ? "s" : ""}</text><text class="dimtxt" x="${ax}" y="${ay + 66}" fill="var(--ok)">○ tirantillas</text>`;
+    s += seccionI(d.perfil, 470, 230, 0.6);
+  } else if (tipo === "viento_pilares_cte") {
+    const val = (k) => (estado.pasos.find((p) => p.simbolo === k) || {}).valor;
+    const x0 = 90, x1 = 330, yb = 280, hp = 150, hc = hp + 120 * (d.pendiente / 100) * 1.5, xm = (x0 + x1) / 2;
+    s += `<path class="barra" d="M${x0} ${yb} V${yb - hp}"/><path class="barra" d="M${x1} ${yb} V${yb - hp}"/><path class="barra2" d="M${x0} ${yb - hp} L${xm} ${yb - hc} L${x1} ${yb - hp}" fill="none"/>`;
+    s += `<path d="M${x0 - 8} ${yb} h16 M${x0 - 8} ${yb + 6} h16" stroke="var(--ink)" stroke-width="2"/><path d="M${x1 - 8} ${yb} h16 M${x1 - 8} ${yb + 6} h16" stroke="var(--ink)" stroke-width="2"/>`;
+    const Vf = val("V<sub>pf,1</sub>"), Me = val("M<sub>Ed,y</sub>");
+    for (let k = 0; k < 6; k++) { const y = yb - hp + 10 + k * 24; s += `<path class="arr" d="M${x0 - 44} ${y} h36 m-6 -5 l6 5 l-6 5"/><path class="arr" d="M${x1 + 8} ${y} h22 m-6 -5 l6 5 l-6 5"/>`; }
+    s += `<text class="cargatxt" x="${x0 - 80}" y="${yb - hp - 8}">V<tspan font-size="9" dy="3">pf</tspan><tspan dy="-3">${Vf != null ? " = " + fmt(Vf, 2) : ""}</tspan></text><text class="cargatxt" x="${x1 + 6}" y="${yb - hp - 8}">V<tspan font-size="9" dy="3">pd</tspan></text>`;
+    s += `<text class="dimtxt" x="${xm}" y="${yb - hp + 30}" text-anchor="middle">cercha (dintel rígido)</text>`;
+    s += cota(x0, yb + 28, x1, yb + 28, `d = ${fmt(d.d, 1)} m`) + cota(x1 + 66, yb, x1 + 66, yb - hp, `${fmt(d.hp, 1)} m`);
+    if (Me != null) s += `<path d="M${x0 + 18} ${yb - 4} a18 18 0 1 0 -18 -18" fill="none" stroke="var(--warn, #c0392b)" stroke-width="1.6"/><text class="cargatxt" x="${x0 + 26}" y="${yb - 10}">M = ${fmt(Me, 1)} kNm</text>`;
+    s += `<text class="dimtxt" x="${x0 - 80}" y="${yb + 56}">Zona ${esc(d.zona)} · grado ${esc(d.grado)} · pórticos cada ${fmt(d.Sp, 1)} m</text>`;
+    s += seccionI(d.perfil, 490, 160, 0.4);
+  } else if (tipo === "union_cartela") {
+    const sc = 0.75, xc = 120, yc = 150, H_ = d.hp * sc, top = yc - H_ / 2;
+    let vg; try { vg = perfil(d.viga); } catch {}
+    // Pilar (ala) en alzado
+    s += `<rect x="${xc - 16}" y="30" width="16" height="240" fill="var(--grid)" stroke="var(--muted)"/><text class="dimtxt" x="${xc - 8}" y="22" text-anchor="middle">${esc(d.pilar)}</text>`;
+    // Cartela
+    s += `<rect x="${xc}" y="${top}" width="${d.bp * sc}" height="${H_}" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>`;
+    s += `<path d="M${xc} ${top} v${H_}" stroke="var(--ink)" stroke-width="${Math.max(2, d.a)}"/>`;
+    // Viga (contorno del alma)
+    const gh = 10 * sc;
+    if (vg) { const hv = vg.h * sc; s += `<rect x="${xc + gh}" y="${yc - hv / 2}" width="${330 - gh}" height="${hv}" fill="none" stroke="var(--muted)" stroke-dasharray="5 3"/><text class="dimtxt" x="${xc + 250}" y="${yc - hv / 2 - 6}">${esc(d.viga)}</text>`; }
+    const xb = xc + d.z * sc, n = Math.max(1, Math.round(d.n1));
+    for (let i = 0; i < n; i++) { const y = top + (d.e1 + i * d.p1) * sc; s += `<circle cx="${xb}" cy="${y}" r="8" fill="var(--paper)" stroke="var(--ink)" stroke-width="1.4"/><path d="M${xb - 11} ${y} h22 M${xb} ${y - 11} v22" stroke="var(--muted)" stroke-width=".8"/>`; }
+    s += cota(xc, top + H_ + 24, xb, top + H_ + 24, `z = ${d.z}`) + cota(xc + d.bp * sc + 24, top, xc + d.bp * sc + 24, top + H_, `h<tspan font-size="9" dy="3">p</tspan><tspan dy="-3"> = ${d.hp}</tspan>`);
+    s += cota(xb + 40, top, xb + 40, top + d.e1 * sc, `e₁ = ${d.e1}`, 0);
+    s += flecha(xc + 260, yc - 80, xc + 260, yc - 30) + `<text class="cargatxt" x="${xc + 268}" y="${yc - 66}">V<tspan font-size="9" dy="3">Ed</tspan><tspan dy="-3"> = ${d.VEd} kN</tspan></text>`;
+    s += `<text class="dimtxt" x="${xc - 16}" y="${top + H_ + 58}">${n} × ${esc(d.tornillo)} ${esc(d.grado)} · cartela ${d.hp}×${d.bp}×${d.tp} · a = ${d.a} mm</text>`;
+  } else if (tipo === "empalme_pilar") {
+    // Alzado frontal (platabanda de ala)
+    const sc = 0.36, cx = 140, cy = 165, hf = (2 * (d.e1fp + (d.nfp / 2 - 1) * d.p1fp) + d.p1j) * sc, bf = d.bfp * sc, g = 10 * sc;
+    let su, inf; try { su = perfil(d.superior); inf = perfil(d.inferior); } catch {}
+    if (su && inf) {
+      s += `<rect x="${cx - (su.b * sc) / 2}" y="20" width="${su.b * sc}" height="${cy - g / 2 - 20}" fill="var(--grid)" stroke="var(--muted)"/>`;
+      s += `<rect x="${cx - (inf.b * sc) / 2}" y="${cy + g / 2}" width="${inf.b * sc}" height="${300 - cy - g / 2}" fill="var(--grid)" stroke="var(--muted)"/>`;
+      s += `<text class="dimtxt" x="${cx + (su.b * sc) / 2 + 6}" y="34">${esc(d.superior)}</text><text class="dimtxt" x="${cx + (inf.b * sc) / 2 + 6}" y="296">${esc(d.inferior)}</text>`;
+    }
+    s += `<rect x="${cx - bf / 2}" y="${cy - hf / 2}" width="${bf}" height="${hf}" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>`;
+    const filas = d.nfp / 2;
+    for (const sg of [-1, 1]) for (let i = 0; i < filas; i++) for (const lado of [-1, 1]) {
+      const y = cy + sg * (d.p1j / 2 + i * d.p1fp) * sc, x = cx + (lado * d.p2fp * sc) / 2;
+      s += `<circle cx="${x}" cy="${y}" r="3.5" fill="var(--ink)"/>`;
+    }
+    s += cota(cx - bf / 2 - 22, cy - hf / 2, cx - bf / 2 - 22, cy + hf / 2, `${Math.round(hf / sc)}`);
+    s += flecha(cx, 2, cx, 18) + `<text class="cargatxt" x="${cx + 8}" y="14">N<tspan font-size="9" dy="3">Ed</tspan><tspan dy="-3"> = ${fmt(d.NG + d.NQ, 0)} kN</tspan></text>`;
+    // Sección horizontal por el empalme
+    if (su) {
+      const s2 = 0.6, px = 420, py = 165, h2 = (su.h * s2) / 2, b2 = (su.b * s2) / 2, tf = su.tf * s2, tw = su.tw * s2;
+      s += `<path d="M${px - b2} ${py - h2} h${2 * b2} v${tf} h${-(b2 - tw / 2)} v${2 * h2 - 2 * tf} h${b2 - tw / 2} v${tf} h${-2 * b2} v${-tf} h${b2 - tw / 2} v${-(2 * h2 - 2 * tf)} h${-(b2 - tw / 2)} Z" fill="var(--grid)" stroke="var(--muted)"/>`;
+      const tp = d.tfp * s2, tpa = d.tpa * s2;
+      for (const sg of [-1, 1]) {
+        const y0 = sg < 0 ? py - h2 - tpa - tp : py + h2 + tpa;
+        s += `<rect x="${px - (d.bfp * s2) / 2}" y="${sg < 0 ? py - h2 - tpa : py + h2}" width="${d.bfp * s2}" height="${tpa}" fill="none" stroke="var(--muted)" stroke-dasharray="3 2"/>`;
+        s += `<rect x="${px - (d.bfp * s2) / 2}" y="${y0}" width="${d.bfp * s2}" height="${tp}" fill="var(--accent)"/>`;
+        s += `<rect x="${sg < 0 ? px - tw / 2 - d.twp * s2 : px + tw / 2}" y="${py - (d.bwp * s2) / 2}" width="${d.twp * s2}" height="${d.bwp * s2}" fill="var(--accent)"/>`;
+      }
+      s += `<text class="dimtxt" x="${px}" y="${py + h2 + 46}" text-anchor="middle">Sección por la junta</text>`;
+    }
+    s += `<text class="dimtxt" x="20" y="322">${esc(d.tornillo)} ${esc(d.grado)} · ala ${d.bfp}×${d.tfp} · alma ${d.bwp}×${d.twp} · ${esc(d.acero)}</text>`;
+
+  } else if (tipo === "c_flexion" || tipo === "c_compresion" || tipo === "montante_compresion") {
+    let r; try { r = tipo === "c_flexion" ? cf.seccionCFlexion(d) : cf.seccionCCompresion(d); } catch { r = null; }
+    if (r && isFinite(r.Aeff)) {
+      const sc = 230 / r.hp, x0 = 130, y0 = 45, yb = y0 + r.hp * sc;
+      let ef;
+      if (tipo === "c_flexion") ef = {
+        ala1: [[0, r.be1], [r.bp1 - r.be2, r.bp1, 1]], lab1: [[0, r.ceff, 1]],
+        alma: [[0, r.h1], [r.hp - r.h2, r.hp]],
+      };
+      else ef = {
+        ala1: [[0, r.ini1.be], [r.bp1 - r.r1.be, r.bp1, 1]], lab1: [[0, r.r1.ceff, 1]],
+        ala2: [[0, r.ini2.be], [r.bp2 - r.r2.be, r.bp2, 1]], lab2: [[0, r.r2.ceff, 1]],
+        alma: [[0, r.he], [r.hp - r.he, r.hp]],
+      };
+      s += seccionCSvg(r, x0, y0, sc, ef);
+      s += cota(x0 - 26, y0, x0 - 26, yb, `h<tspan font-size="9" dy="3">p</tspan><tspan dy="-3"> = ${fmt(r.hp, 1)}</tspan>`);
+      s += cota(x0, y0 - 14, x0 + r.bp1 * sc, y0 - 14, `b<tspan font-size="9" dy="3">p1</tspan><tspan dy="-3"> = ${fmt(r.bp1, 1)}</tspan>`);
+      s += `<text class="dimtxt" x="${x0 + r.bp2 * sc / 2}" y="${yb + 22}" text-anchor="middle">b<tspan font-size="9" dy="3">p2</tspan><tspan dy="-3"> = ${fmt(r.bp2, 1)} · t = ${d.t} mm</tspan></text>`;
+      if (tipo === "c_flexion") {
+        // Eje neutro y diagrama de tensiones
+        const yn = y0 + r.zc * sc, xs = 340, w = 60;
+        s += `<path class="dim" d="M${x0 - 10} ${yn} H${x0 + r.bp1 * sc + 20}" stroke-dasharray="4 3"/><text class="dimtxt" x="${x0 + 8}" y="${yn - 6}">eje neutro eficaz</text><text class="dimtxt" x="${x0 + 8}" y="${yn + 14}">z<tspan font-size="8" dy="3">c</tspan><tspan dy="-3"> = ${fmt(r.zc, 1)} mm</tspan></text>`;
+        const wt = w * r.zt / r.zc;
+        s += `<path d="M${xs} ${y0} h${-w} L${xs} ${yn} Z" fill="var(--bad-soft)" stroke="var(--bad)"/><path d="M${xs} ${yb} h${wt} L${xs} ${yn} Z" fill="var(--ok-soft)" stroke="var(--ok)"/><line x1="${xs}" y1="${y0 - 6}" x2="${xs}" y2="${yb + 6}" stroke="var(--ink)"/>`;
+        s += `<text class="dimtxt" x="${xs - w}" y="${y0 - 6}">f<tspan font-size="8" dy="3">yb</tspan><tspan dy="-3"> compresión</tspan></text><text class="dimtxt" x="${xs + 4}" y="${yb + 16}">tracción</text>`;
+        s += leyendaCF(420, 60);
+      } else {
+        // Centros de gravedad bruto y eficaz (eje z-z, distancias desde el alma)
+        const xg = x0 + r.yc * sc, xe = x0 + r.ycEff * sc, ym = (y0 + yb) / 2;
+        s += `<circle cx="${xg}" cy="${ym}" r="4" fill="none" stroke="var(--muted)"/><text class="dimtxt" x="${xg + 8}" y="${ym - 10}">G bruto</text>`;
+        s += `<circle cx="${xe}" cy="${ym}" r="4" fill="var(--accent)"/><text class="dimtxt" x="${xe + 8}" y="${ym + 18}">G eficaz (e<tspan font-size="8" dy="3">N</tspan><tspan dy="-3"> = ${fmt(r.eNz, 2)} mm)</tspan></text>`;
+        s += `<text class="dimtxt" x="330" y="60">Compresión uniforme (ψ = 1)</text><text class="dimtxt" x="330" y="78">A<tspan font-size="8" dy="3">eff</tspan><tspan dy="-3"> = ${fmt(r.Aeff, 0)} mm² de ${fmt(r.Abr, 0)}</tspan></text>`;
+        if (tipo === "montante_compresion") {
+          const NEd = (1.35 * d.gk * d.s + 1.5 * d.qk * d.s) * d.L + d.Q;
+          s += `<text class="cargatxt" x="330" y="104">N<tspan font-size="9" dy="3">Ed</tspan><tspan dy="-3"> = ${fmt(NEd, 1)} kN</tspan></text><text class="dimtxt" x="330" y="122">Paneles a ambos lados:</text><text class="dimtxt" x="330" y="138">sin pandeo débil ni torsional</text>`;
+        }
+        s += leyendaCF(400, 250);
+      }
+    }
+  } else if (tipo === "vigueta_conformada") {
+    const x0 = 50, x1 = 330, yb = 170;
+    for (let k = 0; k <= 12; k++) { const x = x0 + ((x1 - x0) * k) / 12; s += flecha(x, yb - 50, x, yb - 6); }
+    s += `<line class="barra" x1="${x0}" y1="${yb}" x2="${x1}" y2="${yb}"/>` + apoyoArt(x0, yb) + apoyoArt(x1, yb);
+    s += `<text class="cargatxt" x="${x0}" y="${yb - 60}">q<tspan font-size="9" dy="3">G</tspan><tspan dy="-3"> = ${fmt(d.qG, 2)} ; q</tspan><tspan font-size="9" dy="3">Q</tspan><tspan dy="-3"> = ${fmt(d.qQ, 2)} kN/m</tspan></text>`;
+    s += cota(x0, yb + 50, x1, yb + 50, `L = ${fmt(d.L, 2)} m`);
+    s += `<text class="dimtxt" x="${x0}" y="${yb + 80}">Alas sujetas lateralmente en continuo · apoyo s<tspan font-size="8" dy="3">s</tspan><tspan dy="-3"> = ${d.ss} mm</tspan></text>`;
+    try { const g = cf.geometriaC(d), sc = 130 / g.hp; s += seccionCSvg(g, 420, 90, sc) + `<text class="dimtxt" x="400" y="${90 + 130 + 36}">C ${d.h}×${d.b1}/${d.b2}×${d.tnom}</text>`; } catch {}
+  } else if (tipo === "montante_traccion") {
+    const x = 160, top = 40, bot = 290;
+    s += `<line class="barra" x1="${x}" y1="${top + 20}" x2="${x}" y2="${bot - 20}"/>` + flecha(x, top + 20, x, top - 8) + flecha(x, bot - 20, x, bot + 8);
+    s += `<text class="cargatxt" x="${x + 12}" y="${top + 4}">N<tspan font-size="9" dy="3">Ed</tspan><tspan dy="-3"> = ${fmt(d.NEd, 2)} kN</tspan></text>`;
+    const g = { hp: 100, bp1: 40, bp2: 40, cp: 15 };
+    s += seccionCSvg(g, 330, 90, 1.4);
+    for (const [cx, cy] of [[330, 90], [386, 90], [330, 230], [386, 230]]) s += `<circle cx="${cx}" cy="${cy}" r="7" fill="none" stroke="var(--load)" stroke-width="1.5"/>`;
+    s += `<text class="dimtxt" x="300" y="275">${d.n} pliegues de 90° endurecidos en frío</text><text class="dimtxt" x="300" y="292">A<tspan font-size="8" dy="3">g</tspan><tspan dy="-3"> = ${d.Ag} mm² · t = ${d.t} mm</tspan></text>`;
+  } else if (tipo === "union_autorroscante") {
+    const sc = 2.5, x0 = 120, y0 = 60, n = Math.max(1, Math.round(d.nf / 2));
+    const Lm = (d.e1 + (n - 1) * d.p1 + 30) * sc, wm = (2 * d.e2 + 20) * sc;
+    s += `<rect x="40" y="${y0 - 20}" width="400" height="${wm + 40}" fill="var(--grid)" stroke="var(--muted)"/><text class="dimtxt" x="44" y="${y0 - 26}">ala inferior del cabio (t = ${d.t} mm)</text>`;
+    s += `<rect x="${x0}" y="${y0}" width="${Lm}" height="${wm}" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/><text class="dimtxt" x="${x0 + Lm + 6}" y="${y0 + wm / 2}">montante (t₁ = ${d.t1} mm)</text>`;
+    for (let i = 0; i < n; i++) for (const yy of [y0 + d.e2 * sc, y0 + wm - d.e2 * sc]) {
+      const xx = x0 + (d.e1 + i * d.p1) * sc;
+      s += `<circle cx="${xx}" cy="${yy}" r="${d.d * sc / 2}" fill="var(--paper)" stroke="var(--ink)" stroke-width="1.4"/><path d="M${xx - 5} ${yy} h10 M${xx} ${yy - 5} v10" stroke="var(--ink)"/>`;
+    }
+    s += cota(x0, y0 + wm + 30, x0 + d.e1 * sc, y0 + wm + 30, `e₁ = ${d.e1}`);
+    if (n > 1) s += cota(x0 + d.e1 * sc, y0 + wm + 52, x0 + (d.e1 + d.p1) * sc, y0 + wm + 52, `p₁ = ${d.p1}`);
+    s += cota(x0 - 16, y0, x0 - 16, y0 + d.e2 * sc, `e₂ = ${d.e2}`);
+    s += flecha(x0 + Lm + 10, y0 + wm + 60, x0 + Lm + 70, y0 + wm + 60) + `<text class="cargatxt" x="${x0 + Lm - 40}" y="${y0 + wm + 80}">N<tspan font-size="9" dy="3">Ed</tspan><tspan dy="-3"> = ${d.NEd} kN</tspan></text>`;
+    s += `<text class="dimtxt" x="40" y="315">${d.nf} tornillos autorroscantes Ø${d.d} · F<tspan font-size="8" dy="3">v,Rk</tspan><tspan dy="-3"> = ${d.FvRk} kN</tspan></text>`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Esquema del ejercicio">${s}</svg>`;
+}
+
+// ---------- Arranque ----------
+const inicial = (location.hash || "").slice(1);
+abrir(todos().some((e) => e.id === inicial) ? inicial : EJERCICIOS[0].id);
+addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h && h !== estado.id && todos().some((e) => e.id === h)) abrir(h); });
+</script>
