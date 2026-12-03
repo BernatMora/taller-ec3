@@ -512,3 +512,14 @@ test("SX027 montante doble C a compresión y flexión", () => {
   cerca(r.Ncry, 531, 0.002); cerca(r.Ncrz, 52, 0.01); cerca(r.CmLT, 1.364, 0.003); cerca(r.kyy, 1.395, 0.002); cerca(r.kzy, 1.16, 0.003);
   cerca(r.eta1, 0.452, 0.003); cerca(r.eta2, 0.593, 0.003);
 });
+
+test("CTE nieve: Albacete (EA_Correas_2008) y tabla E.2", async () => {
+  const cte = await import("../src/cte.js");
+  const alfa = Math.atan(0.2) * 180 / Math.PI;
+  cerca(cte.muNieve(alfa), 1, 0.001);
+  cerca(cte.NIEVE_CAPITALES.Albacete[1] * 1.53 * Math.cos(alfa * Math.PI / 180), 0.90, 0.005);
+  cerca(cte.nieveTerreno(4, 950).sk, 1.1, 0.001);
+  cerca(cte.nieveTerreno(1, 690).sk, 0.99, 0.001);
+  cerca(cte.muNieve(45), 0.5, 0.001);
+  assert.ok(Number.isNaN(cte.nieveTerreno(1, 1700).sk));
+});

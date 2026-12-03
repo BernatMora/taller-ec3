@@ -109,6 +109,18 @@ export const EJERCICIOS = [
     datos: { zona: "A", grado: "II", d: 18, b: 60, hp: 5, pendiente: 20 },
   },
   {
+    id: "nieve-cte-albacete", ref: "UCLM Correas 2008", tipo: "nieve_cte", tema: "Acciones CTE (naves agroindustriales)",
+    titulo: "Nieve en la nave de Albacete",
+    enunciado: "Nave de 18 m de luz a dos aguas con pendiente del 20 % en Albacete. Las correas están separadas 1,53 m medidos sobre el faldón y no hay petos ni nada que impida el deslizamiento de la nieve. Obtén la sobrecarga de nieve, la carga sobre una correa y su descomposición.",
+    datos: { lugar: "Albacete", zona: "4", altitud: 690, pendiente: 20, s: 1.53, impedimento: false },
+  },
+  {
+    id: "nieve-cte-sierra", ref: "Propio", tipo: "nieve_cte", tema: "Acciones CTE (naves agroindustriales)",
+    titulo: "Nieve en una nave ganadera de montaña",
+    enunciado: "Nave ganadera en un pueblo de la zona de clima invernal 4, a 950 m de altitud, con cubierta del 30 % y correas cada 1,50 m sobre el faldón. El canalón no impide el deslizamiento. Calcula la nieve sobre las correas.",
+    datos: { lugar: "Otro (tabla E.2)", zona: "4", altitud: 950, pendiente: 30, s: 1.5, impedimento: false },
+  },
+  {
     id: "correa-cte", ref: "UCLM Correas 2008", tipo: "correa_cte", tema: "Acciones CTE (naves agroindustriales)",
     titulo: "Correa IPE de la nave de Albacete",
     enunciado: "Correas IPE 120 S275 continuas de dos vanos sobre pórticos cada 6 m, con tirantillas a mitad de vano. Cubierta de panel sándwich de 0,30 kN/m² y separación máxima entre correas de 1,75 m. Viento del ejercicio anterior (0,59 y −1,65 kN/m²), nieve 0,60 kN/m² y mantenimiento 0,40 kN/m². Forma las combinaciones del CTE, comprueba la flexión esviada, la flecha (l/300) y la fuerza de arranque del anclaje.",

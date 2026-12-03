@@ -576,7 +576,7 @@ function esquema(tipo, d) {
     s += cota(xR + 70, yC, xR + 70, yb, `h = ${fmt(d.h, 2)} m`);
     s += `<text class="dimtxt" x="${xL + 12}" y="${yA + 20}">α = ${fmt(d.alfa, 1)}°</text>`;
     s += `<text class="dimtxt" x="${xC}" y="20" text-anchor="middle">Cargas de viento por pórtico [kN/m], s = ${fmt(d.s, 2)} m, c<tspan font-size="9" dy="3">pi</tspan><tspan dy="-3"> = ${fmt(d.cpi, 1)}</tspan></text>`;
-  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion"].includes(tipo)) {
+  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte"].includes(tipo)) {
     const x0 = 40, x1 = 400, yb = 170;
     const n = 14;
     for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n; s += flecha(x, yb - 55, x, yb - 6); }
@@ -839,6 +839,23 @@ function esquema(tipo, d) {
     s += `<g transform="translate(${2 * cx - 2} 0) scale(-1 1)">${seccionCSvg(g, cx + 2, y0, sc)}</g>`;
     s += `<text class="dimtxt" x="${cx}" y="${y0 + g.hp * sc + 24}" text-anchor="middle">2 C 150×40×15×1,2 unidas por el dorso</text>`;
     s += `<text class="dimtxt" x="${cx}" y="${y0 + g.hp * sc + 40}" text-anchor="middle">A<tspan font-size="8" dy="3">eff</tspan><tspan dy="-3"> = ${d.Aeff} mm² · W</tspan><tspan font-size="8" dy="3">eff</tspan><tspan dy="-3"> = ${d.Weff} mm³</tspan></text>`;
+
+  } else if (tipo === "nieve_cte") {
+    const xL = 60, xR = 400, xC = (xL + xR) / 2, yb = 270, hp = 90, a = Math.atan(d.pendiente / 100);
+    const yA = yb - hp, yC = yA - (xC - xL) * Math.tan(a);
+    s += `<path class="barra" d="M${xL} ${yb} V${yA} L${xC} ${yC} L${xR} ${yA} V${yb}"/>` + `<path class="dim" d="M${xL - 20} ${yb} H${xR + 20}"/>`;
+    // nieve sobre la proyección horizontal
+    const yN = yC - 70;
+    s += `<rect x="${xL}" y="${yN - 18}" width="${xR - xL}" height="18" fill="var(--accent-soft)" stroke="var(--accent)"/>`;
+    for (let k = 0; k <= 12; k++) { const x = xL + ((xR - xL) * k) / 12; const yr = x <= xC ? yA - (x - xL) * Math.tan(a) : yA - (xR - x) * Math.tan(a); s += flecha(x, yN, x, yr - 4); }
+    s += `<text class="cargatxt" x="${xL}" y="${yN - 26}">q<tspan font-size="9" dy="3">n</tspan><tspan dy="-3"> = μ·s</tspan><tspan font-size="9" dy="3">k</tspan><tspan dy="-3"> por m² de proyección horizontal</tspan></text>`;
+    // correas en el faldón izquierdo
+    const Ls = (xC - xL) / Math.cos(a), n = Math.max(2, Math.min(8, Math.round(Ls / 40)));
+    for (let k = 0; k <= n; k++) { const t = k / n, x = xL + (xC - xL) * t, y = yA - (yA - yC) * t; s += `<rect x="${x - 4}" y="${y - 8}" width="8" height="8" fill="var(--ink)"/>`; }
+    s += `<text class="dimtxt" x="${xL + 10}" y="${yA + 26}">α = ${fmt(a * 180 / Math.PI, 1)}° · correas cada ${fmt(d.s, 2)} m</text>`;
+    const cap = d.lugar && !String(d.lugar).startsWith("Otro");
+    s += `<text class="dimtxt" x="${xR + 16}" y="${yA}">${cap ? esc(d.lugar) : "Zona " + esc(d.zona) + " · " + d.altitud + " m"}</text>`;
+    if (d.impedimento) s += `<text class="dimtxt" x="${xR + 16}" y="${yA + 16}">con impedimento</text>`;
   }
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Esquema del ejercicio">${s}</svg>`;
 }

@@ -170,3 +170,49 @@ export function vientoPilaresCTE({ d, b, hp, alfa, zona, grado, Sp }) {
   const pes = combos.reduce((x, c) => (Math.max(Math.abs(c.Mf), Math.abs(c.Md)) > Math.max(Math.abs(x.Mf), Math.abs(x.Md)) ? c : x));
   return { cub, qb, ex, hd, cD, cE, cB, iS, iP, combos, pes, f };
 }
+
+// ---------- Nieve (DB SE-AE §3.5 y Anejo E) ----------
+// Tabla E.2: sk [kN/m²] por altitud y zona de clima invernal 1..7 (null = no definido)
+export const NIEVE_E2 = [
+  [0, [0.3, 0.4, 0.2, 0.2, 0.2, 0.2, 0.2]],
+  [200, [0.5, 0.5, 0.2, 0.2, 0.3, 0.2, 0.2]],
+  [400, [0.6, 0.6, 0.2, 0.3, 0.4, 0.2, 0.2]],
+  [500, [0.7, 0.7, 0.3, 0.4, 0.4, 0.3, 0.2]],
+  [600, [0.9, 0.9, 0.3, 0.5, 0.5, 0.4, 0.2]],
+  [700, [1.0, 1.0, 0.4, 0.6, 0.6, 0.5, 0.2]],
+  [800, [1.2, 1.1, 0.5, 0.8, 0.7, 0.7, 0.2]],
+  [900, [1.4, 1.3, 0.6, 1.0, 0.8, 0.9, 0.2]],
+  [1000, [1.7, 1.5, 0.7, 1.2, 0.9, 1.2, 0.2]],
+  [1200, [2.3, 2.0, 1.1, 1.9, 1.3, 2.0, 0.2]],
+  [1400, [3.2, 2.6, 1.7, 3.0, 1.8, 3.3, 0.2]],
+  [1600, [4.3, 3.5, 2.6, 4.6, 2.5, 5.5, 0.2]],
+  [1800, [null, 4.6, 4.0, null, null, 9.3, 0.2]],
+  [2200, [null, 8.0, null, null, null, null, null]],
+];
+// Tabla 3.8: capitales de provincia [altitud, sk]
+export const NIEVE_CAPITALES = {
+  Albacete: [690, 0.6], Alicante: [0, 0.2], Almería: [0, 0.2], Ávila: [1130, 1.0], Badajoz: [180, 0.2], Barcelona: [0, 0.4],
+  Bilbao: [0, 0.3], Burgos: [860, 0.6], Cáceres: [440, 0.4], Cádiz: [0, 0.2], Castellón: [0, 0.2], "Ciudad Real": [640, 0.6],
+  Córdoba: [100, 0.2], "A Coruña": [0, 0.3], Cuenca: [1010, 1.0], Girona: [70, 0.4], Granada: [690, 0.5], Guadalajara: [680, 0.6],
+  Huelva: [0, 0.2], Huesca: [470, 0.7], Jaén: [570, 0.4], León: [820, 1.2], Lleida: [150, 0.5], Logroño: [380, 0.6], Lugo: [470, 0.7],
+  Madrid: [660, 0.6], Málaga: [0, 0.2], Murcia: [40, 0.2], Ourense: [130, 0.4], Oviedo: [230, 0.5], Palencia: [740, 0.4],
+  "Palma de Mallorca": [0, 0.2], "Las Palmas": [0, 0.2], Pamplona: [450, 0.7], Pontevedra: [0, 0.3], Salamanca: [780, 0.5],
+  "San Sebastián": [0, 0.3], Santander: [0, 0.3], Segovia: [1000, 0.7], Sevilla: [10, 0.2], Soria: [1090, 0.9], Tarragona: [0, 0.4],
+  Tenerife: [0, 0.2], Teruel: [950, 0.9], Toledo: [550, 0.5], Valencia: [0, 0.2], Valladolid: [690, 0.4], Vitoria: [520, 0.7],
+  Zamora: [650, 0.4], Zaragoza: [210, 0.5], "Ceuta y Melilla": [0, 0.2],
+};
+export function nieveTerreno(zona, altitud) {
+  const z = zona - 1, T = NIEVE_E2;
+  if (altitud <= 0) return { sk: T[0][1][z], a0: 0, a1: 0, s0: T[0][1][z], s1: T[0][1][z] };
+  for (let i = 1; i < T.length; i++) {
+    const [a1, v1] = T[i], [a0, v0] = T[i - 1];
+    if (altitud <= a1) {
+      if (v1[z] == null || v0[z] == null) return { sk: NaN, a0, a1, s0: v0[z], s1: v1[z] };
+      return { sk: v0[z] + (v1[z] - v0[z]) * (altitud - a0) / (a1 - a0), a0, a1, s0: v0[z], s1: v1[z] };
+    }
+  }
+  return { sk: NaN };
+}
+export const muNieve = (alfaGrados, impedimento = false) =>
+  impedimento ? 1 : Math.max(0, Math.min(1, (60 - alfaGrados) / 30));
+export const psiNieve = (altitud) => (altitud > 1000 ? { psi0: 0.7, psi1: 0.5, psi2: 0.2 } : { psi0: 0.5, psi1: 0.2, psi2: 0 });

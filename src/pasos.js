@@ -1667,3 +1667,55 @@ TIPOS.montante_flexocompresion = {
     ];
   },
 };
+
+TIPOS.nieve_cte = {
+  nombre: "Sobrecarga de nieve en la cubierta de una nave (CTE DB SE-AE)",
+  norma: "CTE DB SE-AE §3.5 y Anejo E",
+  campos: [
+    { k: "lugar", t: "lista", n: "Emplazamiento", op: ["Otro (tabla E.2)", ...Object.keys(cte.NIEVE_CAPITALES)] },
+    { k: "zona", t: "lista", n: "Zona de clima invernal (si no es capital)", op: ["1", "2", "3", "4", "5", "6", "7"] },
+    { k: "altitud", t: "num", n: "Altitud (si no es capital)", u: "m" },
+    { k: "pendiente", t: "num", n: "Pendiente de la cubierta", u: "%" },
+    { k: "s", t: "num", n: "Separación entre correas (medida en el faldón)", u: "m" },
+    { k: "impedimento", t: "bool", n: "Hay impedimento al deslizamiento (petos, canalones altos)" },
+  ],
+  pasos(d) {
+    const cap = cte.NIEVE_CAPITALES[d.lugar];
+    const alt = cap ? cap[0] : d.altitud;
+    let skPaso, sk;
+    if (cap) {
+      sk = cap[1];
+      skPaso = num({ titulo: `Nieve en terreno horizontal en ${d.lugar}`, simbolo: "s<sub>k</sub>", unidad: "kN/m²", valor: sk, dec: 2,
+        formula: "Capitales de provincia: Tabla 3.8", sustitucion: `${d.lugar} (${alt} m) → s<sub>k</sub> = ${fmt(sk, 1)} kN/m²`, ref: "DB SE-AE Tabla 3.8",
+        nota: "Si la nave está fuera del casco urbano, a otra altitud, hay que ir a la tabla E.2 con su zona climática." });
+    } else {
+      const r = cte.nieveTerreno(Number(d.zona), alt);
+      sk = r.sk;
+      skPaso = num({ titulo: "Nieve en terreno horizontal (zona y altitud)", simbolo: "s<sub>k</sub>", unidad: "kN/m²", valor: sk, dec: 2,
+        formula: "Tabla E.2, interpolando linealmente en altitud", sustitucion: isFinite(sk) ? `Zona ${d.zona}: ${r.a0} m → ${fmt(r.s0, 1)} ; ${r.a1} m → ${fmt(r.s1, 1)} ; a ${alt} m → s<sub>k</sub> = ${fmt(sk, 2)} kN/m²` : "Fuera de la tabla: hace falta un estudio específico",
+        ref: "DB SE-AE Anejo E", nota: "La zona sale del mapa de la figura E.2." });
+    }
+    const alfa = Math.atan(d.pendiente / 100) * 180 / Math.PI;
+    const mu = cte.muNieve(alfa, d.impedimento);
+    const qn = mu * sk, ca = Math.cos(alfa * Math.PI / 180), sa = Math.sin(alfa * Math.PI / 180);
+    const q = qn * d.s * ca, psi = cte.psiNieve(alt);
+    return [
+      skPaso,
+      num({ titulo: "Inclinación de la cubierta", simbolo: "α", unidad: "°", valor: alfa, dec: 2,
+        formula: "α = arctg(pendiente)", sustitucion: `arctg(${d.pendiente}/100) = ${fmt(alfa, 2)}°` }),
+      num({ titulo: "Coeficiente de forma", simbolo: "μ", unidad: "", valor: mu, dec: 2,
+        formula: "Sin impedimento: μ = 1 si α ≤ 30°, 0 si α ≥ 60°, lineal entre medias. Con impedimento: μ = 1", sustitucion: d.impedimento ? "Hay impedimento al deslizamiento → μ = 1" : `α = ${fmt(alfa, 1)}° → μ = ${fmt(mu, 2)}`, ref: "DB SE-AE §3.5.3",
+        nota: "En cubiertas a dos aguas hay que considerar también la nieve repartida de forma asimétrica (redistribución por viento); en correas no suele ser la pésima." }),
+      num({ titulo: "Sobrecarga de nieve en cubierta", simbolo: "q<sub>n</sub>", unidad: "kN/m²", valor: qn, dec: 2,
+        formula: "q<sub>n</sub> = μ·s<sub>k</sub> (por m² de proyección horizontal)", sustitucion: `${fmt(mu, 2)}·${fmt(sk, 2)} = ${fmt(qn, 2)} kN/m²`, ref: "DB SE-AE §3.5.1" }),
+      num({ titulo: "Carga de nieve sobre una correa", simbolo: "q<sub>N</sub>", unidad: "kN/m", valor: q, dec: 2,
+        formula: "q<sub>N</sub> = q<sub>n</sub>·s·cos α (s medida en el faldón; la nieve va por proyección horizontal)", sustitucion: `${fmt(qn, 2)}·${d.s}·${fmt(ca, 4)} = ${fmt(q, 3)} kN/m`,
+        nota: "Así lo hace EA_Correas_2008 para Albacete: 0,6·1,53·cos α = 0,90 kN/m." }),
+      num({ titulo: "Componente perpendicular al faldón", simbolo: "q<sub>N,z</sub>", unidad: "kN/m", valor: q * ca, dec: 3,
+        formula: "q<sub>z</sub> = q<sub>N</sub>·cos α (flexión alrededor del eje fuerte de la correa)", sustitucion: `${fmt(q, 3)}·${fmt(ca, 4)} = ${fmt(q * ca, 3)} kN/m ; q<sub>y</sub> = q<sub>N</sub>·sen α = ${fmt(q * sa, 3)} kN/m` }),
+      num({ titulo: "Coeficiente de simultaneidad de la nieve", simbolo: "ψ<sub>0</sub>", unidad: "", valor: psi.psi0, dec: 1,
+        formula: "Altitud ≤ 1000 m: ψ₀ = 0,5 ; ψ₁ = 0,2 ; ψ₂ = 0. Altitud > 1000 m: ψ₀ = 0,7 ; ψ₁ = 0,5 ; ψ₂ = 0,2", sustitucion: `${alt} m → ψ₀ = ${psi.psi0} ; ψ₁ = ${psi.psi1} ; ψ₂ = ${psi.psi2}`, ref: "DB SE Tabla 4.2",
+        nota: "La nieve como acción acompañante del viento entra con ψ₀; en succión, la combinación pésima suele ser sin nieve." }),
+    ];
+  },
+};
