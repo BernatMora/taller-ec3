@@ -146,6 +146,25 @@ ol.pasos { list-style: none; margin: 0; padding: 0; display: flex; flex-directio
 .fb.bad { background: var(--bad-soft); color: var(--bad); }
 .valor { font-family: var(--f-mono); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cumple { color: var(--ok); } .nocumple { color: var(--bad); }
+.paso.malo { border-left: 4px solid var(--bad); background: var(--bad-soft); }
+.paso.malo .valor { color: var(--bad); font-weight: 600; }
+.paso.bien { border-left: 4px solid var(--ok); }
+.veredicto { border-radius: 8px; padding: .75rem 1rem; margin: 0 0 1rem; border: 1px solid; }
+.veredicto.bad { background: var(--bad-soft); border-color: var(--bad); color: var(--ink); }
+.veredicto.bad b:first-child { color: var(--bad); }
+.veredicto.good { background: var(--ok-soft); border-color: var(--ok); }
+.veredicto.good b:first-child { color: var(--ok); }
+.veredicto.neutro { background: var(--accent-soft); border-color: var(--accent); }
+.veredicto ul { margin: .4rem 0 0; padding-left: 1.2rem; }
+form.datos input.invalido { border: 2px solid var(--bad); background: var(--bad-soft); }
+.guia { border: 1px solid var(--grid); border-radius: 8px; padding: .6rem 1rem; margin-top: 1rem; }
+.guia summary { cursor: pointer; font-weight: 600; }
+.guia .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; margin-top: .6rem; }
+.guia h4 { margin: 0 0 .3rem; font-size: 1rem; }
+.guia ol, .guia ul { margin: 0; padding-left: 1.2rem; }
+.guia li { margin: .15rem 0; }
+.guia .guion { columns: 2 260px; font-size: .9rem; }
+.ayuda-modo { font-size: .9rem; color: var(--muted); margin: -.5rem 0 1rem; max-width: 75ch; }
 
 dialog { border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); max-width: min(640px, 92vw); width: 100%; }
 dialog::backdrop { background: rgb(0 0 0 / .35); }
@@ -192,7 +211,9 @@ function guardarPropios(l) { try { localStorage.setItem(CLAVE, JSON.stringify(l)
 
 let propios = leerPropios();
 const todos = () => [...EJERCICIOS, ...propios];
-const estado = { id: null, datos: null, pasos: [], modo: "juego", actual: 0, res: [], error: null };
+const leerPref = (k, def) => { try { return localStorage.getItem(k) ?? def; } catch { return def; } };
+const guardarPref = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const estado = { id: null, datos: null, pasos: [], modo: leerPref("taller-ec3-modo", "juego"), actual: 0, res: [], error: null };
 
 // ---------- Biblioteca ----------
 function pintarBiblioteca() {
@@ -246,6 +267,49 @@ function campoHTML(c, v) {
   return `<label for="${id}">${esc(c.n)}${c.u ? ` <span class="u">[${esc(c.u)}]</span>` : ""}</label><input type="number" step="any" id="${id}" data-k="${c.k}" value="${v}">`;
 }
 
+const esNum = (x) => typeof x === "number" && Number.isFinite(x);
+function veredicto() {
+  const malos = [], invalidos = []; let checks = 0;
+  estado.pasos.forEach((p, i) => {
+    if ((p.tipo === "numero" || p.tipo === "info") && !esNum(p.valor)) invalidos.push(i);
+    if (/CUMPLE/.test(p.sustitucion || "")) { checks++; if (/NO CUMPLE/.test(p.sustitucion)) malos.push(i); }
+  });
+  return { malos, invalidos, checks };
+}
+function camposInvalidos(tipo, d) {
+  return tipo.campos.filter((c) => (c.t === "num") && !esNum(d[c.k])).map((c) => c.k);
+}
+function veredictoHTML(v, terminado) {
+  const juego = estado.modo === "juego";
+  if (estado.error) return `<div class="veredicto bad" role="alert"><b>Con estos datos no se puede calcular.</b> ${esc(estado.error)}. Revisa los datos o pulsa «Restaurar datos originales».</div>`;
+  if (v.invalidos.length) return `<div class="veredicto bad" role="alert"><b>Datos no válidos.</b> Con estos datos no salen estos resultados:<ul>${v.invalidos.slice(0, 6).map((i) => `<li>${esc(estado.pasos[i].titulo)}</li>`).join("")}</ul>Suele pasar con un campo vacío, un valor fuera de tablas o una geometría imposible.</div>`;
+  if (juego && !terminado) return `<div class="veredicto neutro"><b>¿Cumple?</b> Lo descubrirás al terminar los pasos. Si solo quieres el resultado, pulsa <button type="button" class="btn" data-modo="memoria">Calcular (memoria completa)</button></div>`;
+  if (!v.checks) return "";
+  if (v.malos.length) return `<div class="veredicto bad" role="alert"><b>NO CUMPLE.</b> Fallan ${v.malos.length} de ${v.checks} comprobaciones (en rojo más abajo):<ul>${v.malos.map((i) => `<li><a href="#paso-${i}">${esc(estado.pasos[i].titulo)}</a></li>`).join("")}</ul>Cambia el perfil, el acero o la geometría en los datos y se recalcula al momento.</div>`;
+  return `<div class="veredicto good"><b>CUMPLE.</b> Se verifican las ${v.checks} comprobaciones de la ficha.</div>`;
+}
+function guiaHTML(tipo) {
+  const abierta = leerPref("taller-ec3-guia", "abierta") === "abierta";
+  const guion = estado.pasos.filter((p) => p.tipo !== "info").map((p) => `<li>${esc(p.titulo)}</li>`).join("");
+  return `<details class="guia" id="guia"${abierta ? " open" : ""}><summary>Cómo se usa esta ficha</summary>
+    <div class="cols">
+      <div><h4>Para aprender</h4><ol>
+        <li>Lee el enunciado y mira el esquema.</li>
+        <li>Deja el modo <b>Aprender (paso a paso)</b>.</li>
+        <li>En cada paso tienes la fórmula: calcula a mano o con la calculadora, escribe el resultado y pulsa <b>Comprobar</b> (o Intro). Vale la coma decimal y se admite un pequeño margen.</li>
+        <li>Si fallas te da una pista; si te atascas, <b>Ver solución</b> y sigue.</li>
+        <li>Al final verás si la pieza cumple. Cambia los datos para practicar otra variante.</li></ol></div>
+      <div><h4>Para calcular</h4><ol>
+        <li>Pasa al modo <b>Calcular (memoria completa)</b>: salen todos los pasos resueltos.</li>
+        <li>Cambia los datos de tu caso en el cuadro de datos; todo se recalcula al momento.</li>
+        <li>Arriba aparece <b>CUMPLE</b> en verde o <b>NO CUMPLE</b> en rojo, con la lista de lo que falla; los pasos que no cumplen y los datos no válidos se marcan en rojo.</li>
+        <li>Si quieres conservarlo, <b>Guardar como ejercicio nuevo</b> (se guarda en este navegador; usa Exportar para pasarlo a otro).</li></ol></div>
+    </div>
+    <h4 style="margin-top:.8rem">Qué se calcula en esta ficha (${tipo.nombre})</h4>
+    <ol class="guion">${guion}</ol>
+  </details>`;
+}
+
 function pintarHoja() {
   const e = todos().find((x) => x.id === estado.id);
   const tipo = TIPOS[e.tipo];
@@ -253,6 +317,7 @@ function pintarHoja() {
   const hechos = estado.res.filter((r) => r.estado !== "pendiente").length;
   const aciertos = estado.res.filter((r) => r.estado === "ok").length;
   const total = estado.pasos.length;
+  const v = veredicto(), malos = camposInvalidos(tipo, d);
   $("#hoja").innerHTML = `
     <section>
       <div class="cajetin">
@@ -262,9 +327,10 @@ function pintarHoja() {
         </div>
         <div class="meta">Ref. <b>${esc(e.ref || "—")}</b><br>${esc(tipo.nombre.split(":")[0])}<br>${tipo.norma || "EN 1993-1-1 · γ<sub>M0</sub> = γ<sub>M1</sub> = 1,0"}</div>
       </div>
+      ${guiaHTML(tipo)}
     </section>
     <section class="ficha">
-      <figure class="esquema" style="margin:0">${esquema(e.tipo, d)}<figcaption>Esquema a escala aproximada. Se redibuja al cambiar los datos.</figcaption></figure>
+      <figure class="esquema" style="margin:0">${malos.length ? `<p class="aviso" style="padding:2rem 1rem">Completa los datos marcados en rojo para ver el esquema.</p>` : esquema(e.tipo, d)}<figcaption>Esquema a escala aproximada. Se redibuja al cambiar los datos.</figcaption></figure>
       <div>
         <form class="datos" id="datos">${tipo.campos.map((c) => campoHTML(c, d[c.k])).join("")}</form>
         <div class="datos-acciones">
@@ -272,7 +338,7 @@ function pintarHoja() {
           <button class="btn" id="guardar">Guardar como ejercicio nuevo</button>
           ${e.propio ? `<button class="btn" id="borrar">Borrar este ejercicio</button>` : ""}
         </div>
-        <div id="aviso-datos" class="aviso" ${estado.error ? "" : "hidden"}>${esc(estado.error || "")}</div>
+        <div id="aviso-datos" class="aviso" ${estado.error || malos.length ? "" : "hidden"}>${malos.length ? "Hay datos vacíos o no numéricos (en rojo). " : ""}${esc(estado.error || "")}</div>
       </div>
     </section>
     <section>
@@ -281,16 +347,20 @@ function pintarHoja() {
         <div style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap">
           ${estado.modo === "juego" ? `<span class="marcador">${aciertos}/${hechos} acertados · paso ${Math.min(estado.actual + 1, total)} de ${total}</span>` : ""}
           <div class="seg" role="group" aria-label="Modo">
-            <button type="button" data-modo="juego" aria-pressed="${estado.modo === "juego"}">Paso a paso</button>
-            <button type="button" data-modo="memoria" aria-pressed="${estado.modo === "memoria"}">Memoria completa</button>
+            <button type="button" data-modo="juego" aria-pressed="${estado.modo === "juego"}">Aprender (paso a paso)</button>
+            <button type="button" data-modo="memoria" aria-pressed="${estado.modo === "memoria"}">Calcular (memoria completa)</button>
           </div>
         </div>
       </div>
+      <p class="ayuda-modo">${estado.modo === "juego" ? "Calcula cada paso y escribe el resultado en la casilla. Los pasos siguientes se desbloquean al acertar o al ver la solución." : "Todos los pasos resueltos con tus datos. Cambia cualquier dato y se recalcula; lo que no cumple sale en rojo."}</p>
+      ${veredictoHTML(v, hechos === total && total > 0)}
       ${estado.modo === "juego" ? `<div class="barra-prog"><i style="width:${total ? (hechos / total) * 100 : 0}%"></i></div>` : ""}
       <ol class="pasos">${estado.pasos.map((p, i) => pasoHTML(p, i)).join("")}</ol>
       ${estado.modo === "juego" && hechos === total && total ? `<p style="margin-top:1rem"><b>Terminado.</b> Has acertado ${aciertos} de ${total} pasos a la primera o tras corregir. Cambia los datos para practicar otra variante.</p>` : ""}
     </section>`;
 
+  for (const k of malos) { const el = $(`#d-${k}`); if (el) { el.classList.add("invalido"); el.setAttribute("aria-invalid", "true"); } }
+  $("#guia").addEventListener("toggle", (ev) => guardarPref("taller-ec3-guia", ev.target.open ? "abierta" : "cerrada"));
   $("#datos").addEventListener("change", (ev) => {
     const el = ev.target; const k = el.dataset.k; if (!k) return;
     estado.datos[k] = el.type === "checkbox" ? el.checked : el.tagName === "SELECT" ? el.value : parseFloat(el.value);
@@ -300,7 +370,7 @@ function pintarHoja() {
   $("#restaurar").addEventListener("click", () => abrir(estado.id));
   $("#guardar").addEventListener("click", guardarNuevo);
   $("#borrar")?.addEventListener("click", borrar);
-  $("#hoja").querySelectorAll("[data-modo]").forEach((b) => b.addEventListener("click", () => { estado.modo = b.dataset.modo; pintarHoja(); }));
+  $("#hoja").querySelectorAll("[data-modo]").forEach((b) => b.addEventListener("click", () => { estado.modo = b.dataset.modo; guardarPref("taller-ec3-modo", estado.modo); pintarHoja(); }));
   const inp = $("#resp-in");
   if (inp) {
     $("#resp-ok").addEventListener("click", comprobar);
@@ -313,6 +383,7 @@ function pintarHoja() {
 
 function valorTxt(p) {
   if (p.tipo === "opcion") return typeof p.valor === "number" ? `Clase ${p.valor}` : `${p.valor}`;
+  if (!esNum(p.valor)) return "no calculable";
   return `${fmt(p.valor, p.dec)}${p.unidad ? " " + p.unidad : ""}`;
 }
 
@@ -323,6 +394,9 @@ function pasoHTML(p, i) {
   let cls = "paso";
   if (juego) cls += r.estado === "ok" ? " ok" : r.estado === "visto" ? " visto" : i === estado.actual ? " actual" : " futuro";
   const verdict = /CUMPLE/.test(p.sustitucion || "") ? (/NO CUMPLE/.test(p.sustitucion) ? "nocumple" : "cumple") : "";
+  const invalido = (p.tipo === "numero" || p.tipo === "info") && !esNum(p.valor);
+  if (visible && (verdict === "nocumple" || invalido)) cls += " malo";
+  else if (visible && verdict === "cumple" && !juego) cls += " bien";
   const cabeza = `<div class="tit">${esc(p.titulo)}</div><div class="ref">${esc(p.ref || "")}</div>`;
   let cuerpo = "";
   if (p.formula) cuerpo += `<div class="formula">${p.formula}</div>`;
@@ -342,7 +416,7 @@ function pasoHTML(p, i) {
       if (p.nota && r.intentos) cuerpo += `<div class="nota">Pista: ${p.nota}</div>`;
     }
   }
-  return `<li class="${cls}">${cabeza}<div class="cuerpo">${cuerpo}</div></li>`;
+  return `<li class="${cls}" id="paso-${i}">${cabeza}<div class="cuerpo">${cuerpo}</div></li>`;
 }
 
 function avanzar() {
