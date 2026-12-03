@@ -1775,3 +1775,73 @@ TIPOS.pilar_esquina_sea = {
     return pasos;
   },
 };
+
+// ---------- Vigas mixtas (EN 1994-1-1) ----------
+import * as mx from "./mixta.js";
+const HORMIGONES = { "C20/25": [20, 30000], "C25/30": [25, 31000], "C30/37": [30, 33000], "C35/45": [35, 34000] };
+
+TIPOS.viga_mixta = {
+  nombre: "Viga mixta biapoyada con chapa grecada y conectores (EN 1994-1-1)",
+  norma: "EN 1994-1-1 · γ<sub>M0</sub> = 1,0 · γ<sub>V</sub> = 1,25 · γ<sub>C</sub> = 1,5",
+  campos: [
+    { k: "perfil", t: "perfil", n: "Perfil de acero" },
+    { k: "acero", t: "acero", n: "Acero" },
+    { k: "hormigon", t: "lista", n: "Hormigón", op: Object.keys(HORMIGONES) },
+    { k: "L", t: "num", n: "Luz (apuntalada al hormigonar)", u: "m" },
+    { k: "s", t: "num", n: "Separación entre vigas", u: "m" },
+    { k: "h", t: "num", n: "Canto total de la losa h", u: "mm" },
+    { k: "hp", t: "num", n: "Canto de la chapa grecada hp", u: "mm" },
+    { k: "b1", t: "num", n: "Ancho del nervio abajo b1", u: "mm" },
+    { k: "b2", t: "num", n: "Ancho del nervio arriba b2", u: "mm" },
+    { k: "e", t: "num", n: "Separación entre nervios e", u: "mm" },
+    { k: "gk", t: "num", n: "Tabiquería y acabados", u: "kN/m²" },
+    { k: "qk", t: "num", n: "Sobrecarga de uso", u: "kN/m²" },
+    { k: "dc", t: "num", n: "Diámetro del conector d", u: "mm" },
+    { k: "hsc", t: "num", n: "Altura del conector hsc", u: "mm" },
+    { k: "fusc", t: "num", n: "fu del conector", u: "N/mm²" },
+    { k: "ktmax", t: "lista", n: "kt,máx (1 conector por nervio)", op: ["0.75", "0.85"] },
+    { k: "sf", t: "num", n: "Separación de la armadura transversal", u: "mm" },
+  ],
+  pasos(d) {
+    const p = perfil(d.perfil), m = ec3.acero(d.acero, p.tf), [fck, Ecm] = HORMIGONES[d.hormigon];
+    const r = mx.vigaMixta(p, { ...d, fy: m.fy, fck, Ecm, ktmax: Number(d.ktmax) });
+    const c = r.c, ok = (x) => (x ? "CUMPLE" : "NO CUMPLE");
+    const cl = pasosClasificacion(p, m);
+    return [
+      num({ titulo: "Peso de la losa sobre chapa grecada", simbolo: "g<sub>losa</sub>", unidad: "kN/m", valor: r.losa, dec: 2,
+        formula: "g = ρ·s·[h − (b₁ + b₂)/2 · h<sub>p</sub>/e]", sustitucion: `25·${d.s}·[${d.h} − ${fmt((d.b1 + d.b2) / 2, 1)}·${d.hp}/${d.e}]/1000 = ${fmt(r.losa, 2)} kN/m`,
+        nota: "El SX014 redondea a 5 nervios por metro y obtiene 7,2 kN/m." }),
+      num({ titulo: "Momento de cálculo", simbolo: "M<sub>Ed</sub>", unidad: "kNm", valor: r.MEd, dec: 1,
+        formula: "G = peso propio + losa + tabiquería ; q<sub>d</sub> = 1,35G + 1,5Q ; M = q<sub>d</sub>L²/8", sustitucion: `G = ${fmt(r.G, 2)} ; Q = ${fmt(r.Q, 2)} kN/m → q<sub>d</sub> = ${fmt(r.qd, 2)} → M<sub>Ed</sub> = ${fmt(r.MEd, 1)} kNm ; V<sub>Ed</sub> = ${fmt(r.VEd, 1)} kN`, ref: "EN 1990" }),
+      ...cl.pasos.slice(-1),
+      num({ titulo: "Ancho eficaz de la losa en el centro", simbolo: "b<sub>eff</sub>", unidad: "m", valor: r.beff, dec: 3,
+        formula: "b<sub>eff</sub> = b₀ + Σb<sub>ei</sub> ; b<sub>ei</sub> = L<sub>e</sub>/8 ≤ s/2", sustitucion: `2·mín(${d.L}/8 ; ${d.s}/2) = ${fmt(r.beff, 3)} m ; en apoyos β = ${fmt(r.beta, 2)} → ${fmt(r.beff0, 3)} m`, ref: "EN 1994-1-1 §5.4.1.2" }),
+      num({ titulo: "Reducción del conector por la chapa", simbolo: "k<sub>t</sub>", unidad: "", valor: c.kt, dec: 3,
+        formula: "k<sub>t</sub> = (0,7/√n<sub>r</sub>)·(b₀/h<sub>p</sub>)·(h<sub>sc</sub>/h<sub>p</sub> − 1) ≤ k<sub>t,máx</sub>", sustitucion: `0,7·(${fmt((d.b1 + d.b2) / 2, 1)}/${d.hp})·(${d.hsc}/${d.hp} − 1) = ${fmt(c.kt0, 3)} → k<sub>t</sub> = ${fmt(c.kt, 3)}`, ref: "EN 1994-1-1 §6.6.4.2" }),
+      num({ titulo: "Resistencia de un conector", simbolo: "P<sub>Rd</sub>", unidad: "kN", valor: c.PRd, dec: 2,
+        formula: "P<sub>Rd</sub> = k<sub>t</sub>·mín(0,8f<sub>u</sub>πd²/4 ; 0,29αd²√(f<sub>ck</sub>E<sub>cm</sub>))/γ<sub>V</sub>", sustitucion: `${fmt(c.kt, 3)}·mín(${fmt(c.Pacero, 2)} ; ${fmt(c.Phorm, 2)}) = ${fmt(c.PRd, 2)} kN`, ref: "EN 1994-1-1 §6.6.3.1" }),
+      num({ titulo: "Compresión en la losa con conexión total", simbolo: "N<sub>c,f</sub>", unidad: "kN", valor: r.Ncf, dec: 0,
+        formula: "N<sub>c,f</sub> = 0,85·b<sub>eff</sub>·h<sub>c</sub>·f<sub>cd</sub> (h<sub>c</sub> = h − h<sub>p</sub>)", sustitucion: `0,85·${fmt(r.beff * 1000, 0)}·${r.hc}·${fmt(fck / 1.5, 2)} = ${fmt(r.Ncf, 0)} kN ; N<sub>pl,a</sub> = ${fmt(r.Npla, 0)} kN` }),
+      num({ titulo: "Grado de conexión", simbolo: "η", unidad: "", valor: r.eta, dec: 3,
+        formula: "N<sub>c</sub> = 0,5·n·P<sub>Rd</sub> (la mitad de los conectores a cada lado del centro) ; η = N<sub>c</sub>/mín(N<sub>c,f</sub> ; N<sub>pl,a</sub>)", sustitucion: `n = ${r.n} → N<sub>c</sub> = ${fmt(r.Nc, 0)} kN → η = ${fmt(r.eta, 3)}`, ref: "EN 1994-1-1 §6.2.1.3" }),
+      num({ titulo: "Grado de conexión mínimo", simbolo: "η<sub>mín</sub>", unidad: "", valor: r.etaMin, dec: 3,
+        formula: "η<sub>mín</sub> = 1 − (355/f<sub>y</sub>)(0,75 − 0,03L<sub>e</sub>) ≥ 0,4", sustitucion: `1 − (355/${m.fy})(0,75 − 0,03·${d.L}) = ${fmt(r.etaMin, 3)} ; η = ${fmt(r.eta, 3)} → ${ok(r.eta >= r.etaMin)}`, ref: "EN 1994-1-1 §6.6.1.2" }),
+      num({ titulo: "Momento resistente plástico (conexión parcial)", simbolo: "M<sub>pl,Rd</sub>", unidad: "kNm", valor: r.MRd, dec: 1, tol: 0.015,
+        formula: "Losa: N<sub>c</sub> ; acero: tracción (N<sub>pl,a</sub> + N<sub>c</sub>)/2 y compresión (N<sub>pl,a</sub> − N<sub>c</sub>)/2 en el ala superior", sustitucion: `Compresión en el acero = ${fmt(r.Fca, 0)} kN ; eje neutro a ${fmt(r.hn, 0)} mm de la base → M<sub>Rd</sub> = ${fmt(r.MRd, 1)} kNm ; M<sub>Ed</sub>/M<sub>Rd</sub> = ${fmt(r.MEd / r.MRd, 3)} → ${ok(r.MEd <= r.MRd)}`,
+        ref: "EN 1994-1-1 §6.2.1.3", nota: "Como el SX014, la fuerza de la losa se sitúa en mitad de la capa sobre los nervios (del lado de la seguridad)." }),
+      num({ titulo: "Resistencia a cortante del perfil", simbolo: "V<sub>pl,Rd</sub>", unidad: "kN", valor: r.VplRd, dec: 1,
+        formula: "A<sub>v</sub> = A − 2bt<sub>f</sub> + (t<sub>w</sub> + 2r)t<sub>f</sub> ; V = A<sub>v</sub>f<sub>y</sub>/√3", sustitucion: `A<sub>v</sub> = ${fmt(r.Av, 0)} mm² → ${fmt(r.VplRd, 1)} kN ; V<sub>Ed</sub> = ${fmt(r.VEd, 1)} → ${ok(r.VEd <= r.VplRd)}`, ref: "EN 1993-1-1 §6.2.6",
+        nota: `Abolladura del alma: h<sub>w</sub>/t<sub>w</sub> = ${fmt(r.hwtw, 1)} ≤ 72ε = ${fmt(r.limAlma, 1)} → no hace falta comprobarla.` }),
+      num({ titulo: "Tensión rasante en la losa", simbolo: "v<sub>Ed</sub>", unidad: "N/mm²", valor: r.vEd, dec: 2,
+        formula: "v<sub>Ed</sub> = ΔF<sub>d</sub>/(h<sub>f</sub>Δx) ; ΔF<sub>d</sub> = N<sub>c</sub>/2 (dos planos) ; Δx = L/2", sustitucion: `${fmt(r.dF, 1)}·10³/(${r.hc}·${fmt(r.dx, 0)}) = ${fmt(r.vEd, 2)} ; límite νf<sub>cd</sub>·sen θ cos θ = ${fmt(r.vMax, 2)} → ${ok(r.vEd <= r.vMax)}`, ref: "EN 1992-1-1 §6.2.4" }),
+      num({ titulo: "Armadura transversal necesaria", simbolo: "A<sub>sf</sub>", unidad: "mm²", valor: r.Asf, dec: 1,
+        formula: "A<sub>sf</sub> ≥ v<sub>Ed</sub>·h<sub>f</sub>·s<sub>f</sub>/(f<sub>yd</sub>·cot θ) ; θ = 45° ; B500S", sustitucion: `${fmt(r.vEd, 2)}·${r.hc}·${d.sf}/${fmt(r.fyd, 0)} = ${fmt(r.Asf, 1)} mm² cada ${d.sf} mm`,
+        nota: "Una barra Ø10 (78,5 mm²) basta en el ejemplo. No se cuenta la chapa." }),
+      num({ titulo: "Inercia mixta a corto plazo", simbolo: "I<sub>0</sub>", unidad: "cm⁴", valor: r.I0.I / 1e4, dec: 0, tol: 0.02,
+        formula: "Sección homogeneizada con n₀ = E<sub>a</sub>/E<sub>cm</sub> (hormigón sobre los nervios)", sustitucion: `n₀ = ${fmt(r.n0, 2)} → I₀ = ${fmt(r.I0.I / 1e4, 0)} cm⁴ ; con n = 3n₀ = ${fmt(r.nL, 2)} (permanentes): ${fmt(r.IL.I / 1e4, 0)} cm⁴` }),
+      num({ titulo: "Flecha G + Q (viga apuntalada)", simbolo: "w", unidad: "mm", valor: r.w, dec: 1, tol: 0.02,
+        formula: "w = 5L⁴/(384E<sub>a</sub>)·(G/I<sub>L</sub> + Q/I<sub>0</sub>)", sustitucion: `= ${fmt(r.w, 1)} mm = L/${fmt(r.relacion, 0)}`,
+        nota: "El SX014 usa E<sub>cm</sub> = 33000 para la flecha y 31000 para el conector; aquí se usa el valor del hormigón elegido en los dos." }),
+    ];
+  },
+};

@@ -650,7 +650,7 @@ function esquema(tipo, d) {
     s += cota(xR + 70, yC, xR + 70, yb, `h = ${fmt(d.h, 2)} m`);
     s += `<text class="dimtxt" x="${xL + 12}" y="${yA + 20}">α = ${fmt(d.alfa, 1)}°</text>`;
     s += `<text class="dimtxt" x="${xC}" y="20" text-anchor="middle">Cargas de viento por pórtico [kN/m], s = ${fmt(d.s, 2)} m, c<tspan font-size="9" dy="3">pi</tspan><tspan dy="-3"> = ${fmt(d.cpi, 1)}</tspan></text>`;
-  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea"].includes(tipo)) {
+  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta"].includes(tipo)) {
     const x0 = 40, x1 = 400, yb = 170;
     const n = 14;
     for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n; s += flecha(x, yb - 55, x, yb - 6); }
@@ -931,6 +931,43 @@ function esquema(tipo, d) {
     s += `<text class="dimtxt" x="${xR + 16}" y="${yA}">${cap ? esc(d.lugar) : "Zona " + esc(d.zona) + " · " + d.altitud + " m"}</text>`;
     if (d.impedimento) s += `<text class="dimtxt" x="${xR + 16}" y="${yA + 16}">con impedimento</text>`;
 
+  } else if (tipo === "viga_mixta") {
+    let p; try { p = perfil(d.perfil); } catch { p = null; }
+    if (p) {
+      // Corte longitudinal: chapa grecada transversal a la viga, un conector por nervio
+      const sc = Math.min(0.55, 215 / (d.h + p.h)), x0 = 30, xe = x0 + 2 * d.e * sc, yT = 50;
+      const ySh = yT + (d.h - d.hp) * sc, yF = yT + d.h * sc, yB = yF + p.h * sc;
+      s += `<defs><clipPath id="vm-clip"><rect x="${x0}" y="0" width="${xe - x0}" height="${H}"/></clipPath></defs><g clip-path="url(#vm-clip)">`;
+      let hormigon = `M${x0} ${yT} H${xe} V${ySh} `;
+      for (let k = 1; k >= 0; k--) {
+        const c = x0 + (k + 0.5) * d.e * sc, a = d.b2 / 2 * sc, b = d.b1 / 2 * sc;
+        hormigon += `L${c + a} ${ySh} L${c + b} ${yF} L${c - b} ${yF} L${c - a} ${ySh} `;
+        s += `<path d="M${c - a - 2} ${ySh} L${c - b - 2} ${yF} M${c + a + 2} ${ySh} L${c + b + 2} ${yF}" stroke="var(--muted)" stroke-width="1.2"/>`;
+        const yh = yF - d.hsc * sc;
+        s += `<path d="M${c} ${yF} V${yh}" stroke="var(--accent)" stroke-width="${Math.max(d.dc * sc, 2)}"/><path d="M${c - d.dc * 0.8 * sc} ${yh} H${c + d.dc * 0.8 * sc}" stroke="var(--accent)" stroke-width="3"/>`;
+      }
+      s += `<path d="${hormigon}Z" fill="var(--muted)" opacity=".22"/>`;
+      s += `<path d="M${x0} ${ySh} H${xe}" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="4 3"/>`;
+      const tf = Math.max(p.tf * sc, 2);
+      s += `<rect x="${x0}" y="${yF}" width="${xe - x0}" height="${tf}" class="seccion"/><rect x="${x0}" y="${yB - tf}" width="${xe - x0}" height="${tf}" class="seccion"/>`;
+      s += `<path d="M${x0} ${yF + tf} V${yB - tf} M${xe} ${yF + tf} V${yB - tf}" stroke="var(--muted)" stroke-dasharray="3 3"/></g>`;
+      const dimV = (x, y1, y2, t) => `<path class="dim" d="M${x} ${y1} V${y2} M${x - 4} ${y1} h8 M${x - 4} ${y2} h8"/><text class="dimtxt" x="${x + 6}" y="${(y1 + y2) / 2 + 4}">${t}</text>`;
+      s += dimV(xe + 10, yT, yF, `h = ${d.h}`) + dimV(xe + 62, ySh, yF, `h<tspan font-size="8" dy="3">p</tspan><tspan dy="-3"> = ${d.hp}</tspan>`) + dimV(xe + 10, yF, yB, `${p.h}`);
+      s += cota(x0 + 0.5 * d.e * sc, yT - 18, x0 + 1.5 * d.e * sc, yT - 18, `e = ${d.e}`);
+      s += `<text class="dimtxt" x="${x0}" y="${yB + 18}">${esc(p.nombre)} · ${esc(d.acero)} · conectores Ø${d.dc} × ${d.hsc} (uno por nervio)</text>`;
+      s += `<text class="dimtxt" x="${x0}" y="${yB + 34}">Corte longitudinal · nervios ${d.b1}/${d.b2} mm · ${esc(d.hormigon)}</text>`;
+      // Esquema de la viga y ancho eficaz
+      const ax = 400, bx = 540, ay = 90;
+      for (let k = 0; k <= 8; k++) { const x = ax + ((bx - ax) * k) / 8; s += flecha(x, ay - 40, x, ay - 6); }
+      s += `<line class="barra" x1="${ax}" y1="${ay}" x2="${bx}" y2="${ay}"/>` + apoyoArt(ax, ay) + apoyoArt(bx, ay);
+      s += `<text class="cargatxt" x="${ax - 50}" y="${ay - 48}">g = ${fmt(d.gk, 2)} ; q = ${fmt(d.qk, 2)} kN/m²</text>`;
+      s += cota(ax, ay + 40, bx, ay + 40, `L = ${fmt(d.L, 2)} m`);
+      const py = 210, pw = 150, beff = 2 * Math.min(d.L / 8, d.s / 2);
+      const bw = pw * Math.min(1, beff / d.s);
+      s += `<rect x="${(ax + bx) / 2 - pw / 2}" y="${py}" width="${pw}" height="10" fill="var(--muted)" opacity=".15"/><rect x="${(ax + bx) / 2 - bw / 2}" y="${py}" width="${bw}" height="10" fill="var(--accent)" opacity=".35"/>`;
+      s += seccionI(d.perfil, (ax + bx) / 2, py + 10 + p.h * 0.12, 0.24).replace(/<text[^>]*>[^<]*<\/text>/g, "").replace(/<path class="dim"[^>]*\/>/g, "");
+      s += cota((ax + bx) / 2 - bw / 2, py - 14, (ax + bx) / 2 + bw / 2, py - 14, `b<tspan font-size="8" dy="3">eff</tspan><tspan dy="-3"> = ${fmt(beff, 3)} m (s = ${fmt(d.s, 2)} m)</tspan>`);
+    }
   } else if (tipo === "pilar_esquina_sea") {
     const x = 170, top = 50, bot = 280, qy = 1.5 * d.wy * d.by, qz = 1.5 * d.wz * d.bz;
     s += `<line class="barra" x1="${x}" y1="${top}" x2="${x}" y2="${bot}"/>` + apoyoArt(x, top, false);

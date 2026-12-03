@@ -533,3 +533,15 @@ test("Pilar de esquina DB SE-A (hoja CTE_Pilares_de_esquina2009)", async () => {
   const s = cte.pilarEsquinaSEA(perfil("HEB 160"), { grado: "S275", H: 5, Llt: 5, qy: 4.4, qz: 3, NEd: 160, It: 33.2e4 });
   cerca(s.eta1, 0.3197, 0.005); cerca(s.eta2, 0.5114, 0.005);
 });
+
+test("SX014 viga mixta secundaria", async () => {
+  const mx = await import("../src/mixta.js");
+  const p = perfil("IPE 270");
+  const c = mx.conectorPRd({ d: 19, hsc: 100, fu: 450, fck: 25, Ecm: 31000, hp: 58, b0: 82 });
+  cerca(c.Pacero, 81.66, 0.001); cerca(c.Phorm, 73.73, 0.001); cerca(c.kt, 0.717, 0.002); cerca(c.PRd, 52.86, 0.002);
+  const r = mx.vigaMixta(p, { fy: 355, L: 7.5, s: 3, h: 120, hp: 58, b1: 62, b2: 101, e: 207, gk: 0.75, qk: 2.5, EcmP: 31000, Ecm: 33000 });
+  cerca(r.beff, 1.875, 0.001); cerca(r.beff0, 1.406, 0.002); cerca(r.Ncf, 1647, 0.002); cerca(r.Nc, 952, 0.01); cerca(r.eta, 0.578, 0.01);
+  cerca(r.etaMin, 0.475, 0.001); cerca(r.Npla, 1631, 0.001); cerca(r.hn, 263, 0.003); cerca(r.MRd, 301.7, 0.005);
+  cerca(r.VplRd, 453.8, 0.001); cerca(r.vEd, 2.05, 0.01); cerca(r.vMax, 4.5, 0.001); cerca(r.Asf, 73.05, 0.01);
+  cerca(r.I0.I / 1e4, 24540, 0.015); cerca(r.IL.I / 1e4, 18900, 0.015); cerca(r.w, 16, 0.01);
+});

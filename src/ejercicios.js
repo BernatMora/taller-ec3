@@ -186,4 +186,10 @@ export const EJERCICIOS = [
     enunciado: "Montante C 100 × 40 × 1,5 (núcleo 1,46 mm, A = 298 mm²) unido al ala inferior de un cabio C (núcleo 1,16 mm) con 4 tornillos autorroscantes de 6,3 mm, dos a cada lado; e₁ = e₂ = p₁ = 20 mm. f<sub>u</sub> = 420 N/mm², F<sub>v,Rk</sub> = 13,5 kN según el fabricante. Esfuerzo de cálculo 12 kN.",
     datos: { d: 6.3, nf: 4, e1: 20, e2: 20, p1: 20, t: 1.16, t1: 1.46, A1: 298, nAg: 2, fu: 420, FvRk: 13.5, NEd: 12 },
   },
+  {
+    id: "viga-mixta-secundaria", ref: "SX014", tipo: "viga_mixta", tema: "Estructuras mixtas",
+    titulo: "Viga mixta secundaria IPE 270 con chapa grecada",
+    enunciado: "Viga de forjado de 7,5 m cada 3 m, IPE 270 de S355, apuntalada durante el hormigonado. Losa de 120 mm de C25/30 sobre chapa grecada de 58 mm transversal a la viga (nervios de 62/101 mm cada 207 mm). Tabiquería 0,75 kN/m² y sobrecarga 2,5 kN/m². Un conector Ø19 × 100 mm (f<sub>u</sub> = 450) por nervio. Comprueba la conexión, la flexión, el cortante, el rasante en la losa y la flecha.",
+    datos: { perfil: "IPE 270", acero: "S355", hormigon: "C25/30", L: 7.5, s: 3, h: 120, hp: 58, b1: 62, b2: 101, e: 207, gk: 0.75, qk: 2.5, dc: 19, hsc: 100, fusc: 450, ktmax: "0.75", sf: 250 },
+  },
 ];
