@@ -2712,3 +2712,58 @@ TIPOS.analisis_nave = {
     ];
   },
 };
+
+TIPOS.union_alero = {
+  nombre: "Unión de alero de pórtico con chapa frontal y cartabón (método de componentes, SN041)",
+  norma: "EN 1993-1-8 §6.2 · SN041 (filas de tornillos por separado) · γ<sub>M0</sub> = γ<sub>M1</sub> = 1,0 ; γ<sub>M2</sub> = 1,25",
+  campos: [
+    { k: "pilar", t: "perfil", n: "Pilar" }, { k: "dintel", t: "perfil", n: "Dintel (y cartabón cortado del mismo perfil)" }, { k: "acero", t: "acero", n: "Acero" },
+    { k: "tornillo", t: "lista", n: "Tornillos", op: ["M20", "M22", "M24", "M27", "M30"] }, { k: "grado", t: "lista", n: "Clase", op: ["8.8", "10.9"] },
+    { k: "hp", t: "num", n: "Chapa: altura", u: "mm" }, { k: "bp", t: "num", n: "Chapa: ancho", u: "mm" }, { k: "tp", t: "num", n: "Chapa: espesor", u: "mm" },
+    { k: "nt", t: "num", n: "Filas de tornillos a tracción", u: "" },
+    { k: "ex", t: "num", n: "ex: borde superior a fila 1", u: "mm" }, { k: "d1", t: "num", n: "d1: borde superior a ala traccionada", u: "mm" }, { k: "d2", t: "num", n: "d2: fila 1 a fila 2", u: "mm" },
+    { k: "p", t: "num", n: "p: paso entre filas a tracción", u: "mm" }, { k: "p2", t: "num", n: "p2: última fila a tracción a fila a cortante", u: "mm" },
+    { k: "w", t: "num", n: "w: separación entre columnas de tornillos", u: "mm" }, { k: "ep", t: "num", n: "ep: borde lateral de la chapa", u: "mm" }, { k: "ec", t: "num", n: "ec: borde lateral del ala del pilar", u: "mm" },
+    { k: "epl", t: "num", n: "Borde inferior de la chapa al ala del cartabón", u: "mm" }, { k: "e1v", t: "num", n: "Fila a cortante: distancia vertical para el aplastamiento", u: "mm" },
+    { k: "th", t: "num", n: "Pendiente del dintel", u: "°" }, { k: "atf", t: "num", n: "Garganta ala traccionada", u: "mm" }, { k: "aw", t: "num", n: "Garganta del alma", u: "mm" }, { k: "acf", t: "num", n: "Garganta ala del cartabón", u: "mm" },
+    { k: "alfa", t: "num", n: "α de la Figura 6.11 (fila 2, chapa)", u: "" },
+    { k: "Wh", t: "num", n: "Sección con cartabón: Wel,y", u: "cm³" }, { k: "hh", t: "num", n: "Sección con cartabón: canto", u: "mm" },
+    { k: "rigidizador", t: "bool", n: "Rigidizador del alma del pilar frente a la compresión" }, { k: "ts", t: "num", n: "Chapa de refuerzo del alma del pilar (0 = sin ella)", u: "mm" },
+    { k: "MEd", t: "num", n: "Momento de cálculo", u: "kNm" }, { k: "VEd", t: "num", n: "Cortante de cálculo", u: "kN" },
+  ],
+  pasos(d) {
+    const c = perfil(d.pilar), b = perfil(d.dintel), m = ec3.acero(d.acero, Math.max(c.tf, d.tp)), t = un.tornillo(d.tornillo, d.grado);
+    const r = un.jarretPortico(c, b, t, { ...d, fy: m.fy, fu: m.fu, Wh: d.Wh * 1e3, nt: Math.max(3, Math.round(d.nt)) }), ok = (x) => (x ? "CUMPLE" : "NO CUMPLE");
+    const pasos = [
+      num({ titulo: "Resistencia a tracción de un tornillo", simbolo: "F<sub>t,Rd</sub>", unidad: "kN", valor: r.FtRd, dec: 1,
+        formula: "F<sub>t,Rd</sub> = 0,9·f<sub>ub</sub>·A<sub>s</sub>/γ<sub>M2</sub>", sustitucion: `0,9·${t.fub}·${t.As}/1,25 = ${fmt(r.FtRd, 1)} kN`, ref: "EN 1993-1-8 Tabla 3.4" }),
+      num({ titulo: "Distancia m en el ala del pilar", simbolo: "m<sub>c</sub>", unidad: "mm", valor: r.mc1, dec: 2,
+        formula: "m<sub>c</sub> = (w − 0,8·2r<sub>c</sub> − t<sub>wc</sub>)/2 ; en la chapa m<sub>p1</sub> = (w − t<sub>wb</sub> − 2·0,8√2a<sub>w</sub>)/2 ; en el vuelo m<sub>x</sub> = d<sub>1</sub> − e<sub>x</sub> − 0,8√2a<sub>tf</sub>",
+        sustitucion: `m<sub>c</sub> = ${fmt(r.mc1, 2)} ; m<sub>p1</sub> = ${fmt(r.mp1, 2)} ; m<sub>x</sub> = ${fmt(r.mx, 2)} ; m<sub>p2</sub> = ${fmt(r.mp2, 2)} ; n<sub>c</sub> = ${fmt(r.npc, 2)} ; n<sub>p</sub> = ${fmt(r.npe, 2)} mm`, ref: "EN 1993-1-8 Figura 6.2" }),
+    ];
+    r.filas.forEach((f) => pasos.push(num({ titulo: `Resistencia de la fila ${f.i}${f.i === 1 ? " (vuelo de la chapa)" : f.i === 2 ? " (bajo el ala traccionada)" : f.ultima ? " (última)" : ""}`, simbolo: `F<sub>t${f.i},Rd</sub>`, unidad: "kN", valor: f.Ft, dec: 0, tol: 0.015,
+      formula: "mín(ala del pilar en flexión ; alma del pilar a tracción ; chapa en flexión ; alma del dintel a tracción) ; T equivalente: modo 1 = 4M<sub>pl</sub>/m, modo 2 = (2M<sub>pl</sub> + nΣF<sub>t,Rd</sub>)/(m + n), modo 3 = ΣF<sub>t,Rd</sub>",
+      sustitucion: `ala pilar: l<sub>eff</sub> = ${fmt(f.lc, 1)} → ${fmt(f.fc.F1, 0)} / ${fmt(f.fc.F2, 0)} / ${fmt(f.fc.F3, 0)}${f.ultima && f.Ffc < f.fc.F ? ` (limitada a la fila anterior: ${fmt(f.Ffc, 0)})` : ""} ; alma pilar: ω = ${fmt(f.om, 2)} → ${fmt(f.Fwc, 0)} ; chapa: l<sub>eff</sub> = ${fmt(f.lb, 1)} → ${fmt(f.pl.F1, 0)} / ${fmt(f.pl.F2, 0)} / ${fmt(f.pl.F3, 0)}${f.i > 1 ? ` ; alma dintel: ${fmt(f.Fwb2, 0)}` : ""} → ${fmt(f.Ft, 0)} kN`,
+      ref: "EN 1993-1-8 §6.2.6 y Tabla 6.4 ; SN041", nota: f.i === 2 ? `Fila junto al ala: λ<sub>1</sub> = ${fmt(r.lam1, 2)}, λ<sub>2</sub> = ${fmt(r.lam2, 2)} → α = ${fmt(d.alfa, 2)} (Figura 6.11).` : undefined })));
+    pasos.push(
+      num({ titulo: "Compresión del alma del pilar", simbolo: "F<sub>c,wc,Rd</sub>", unidad: "kN", valor: r.Fcwc, dec: 0, tol: 0.015,
+        formula: "b<sub>eff</sub> = t<sub>fb</sub> + 2√2a<sub>cf</sub> + 5(t<sub>fc</sub> + r<sub>c</sub>) + s<sub>p</sub> ; λ̄<sub>p</sub> = 0,932√(b<sub>eff</sub>d<sub>c</sub>f<sub>y</sub>/(Et<sub>wc</sub>²)) ; F = ωk<sub>wc</sub>ρb<sub>eff</sub>t<sub>wc</sub>f<sub>y</sub>",
+        sustitucion: `b<sub>eff</sub> = ${fmt(r.beffc, 1)} ; ω = ${fmt(r.omc, 2)} ; k<sub>wc</sub> = 0,7 ; λ̄<sub>p</sub> = ${fmt(r.lamp, 2)} → ρ = ${fmt(r.rho, 2)} → ${fmt(r.Fcwc, 0)} kN frente a ΣF<sub>t</sub> = ${fmt(r.sumaFt, 0)}`, ref: "EN 1993-1-8 §6.2.6.2",
+        nota: d.rigidizador ? "Con el rigidizador (EN 1993-1-5 §9.1, el SX da 1966 kN) el alma deja de ser la componente crítica." : "Sin rigidizador el alma del pilar limita mucho la unión." }),
+      num({ titulo: "Compresión en el ala del cartabón", simbolo: "F<sub>c,fh,Rd</sub>", unidad: "kN", valor: r.Fcfh, dec: 0, tol: 0.01,
+        formula: "F = M<sub>c,Rd</sub>/(h − t<sub>fh</sub>) ≤ b<sub>h</sub>t<sub>fh</sub>f<sub>y</sub>/0,8", sustitucion: `M<sub>c,Rd</sub> = ${fmt(d.Wh, 0)}·${m.fy} = ${fmt(r.McRdh, 0)} kNm → ${fmt(r.Fcfh1, 0)} kN ; tope ${fmt(r.Fcfh2, 0)} kN → ${fmt(r.Fcfh, 0)} kN`, ref: "EN 1993-1-8 §6.2.6.7" }),
+      num({ titulo: "Cortante en el panel de alma del pilar", simbolo: "V<sub>wp,Rd</sub>", unidad: "kN", valor: r.Vwpm, dec: 0, tol: 0.015,
+        formula: "V<sub>wp,Rd</sub> = 0,9f<sub>y</sub>A<sub>vc</sub>/(√3γ<sub>M0</sub>) ; con chapa de refuerzo A<sub>vc</sub> + b<sub>s</sub>t<sub>wc</sub>, b<sub>s</sub> = mín(40εt<sub>s</sub> ; h<sub>c</sub> − 2r<sub>c</sub> − 2t<sub>s</sub> − 2t<sub>fc</sub>)",
+        sustitucion: `sin refuerzo ${fmt(r.Vwp, 0)} kN${d.ts ? ` ; con t<sub>s</sub> = ${d.ts} mm: b<sub>s</sub> = ${fmt(r.bs, 1)} → ${fmt(r.Vwpm, 0)} kN` : ""}`, ref: "EN 1993-1-8 §6.2.6.1" }),
+      info({ titulo: "Reparto de fuerzas entre filas", simbolo: "ΣF<sub>tr,Rd</sub>", unidad: "kN", valor: r.Fr.reduce((a, x) => a + x, 0), dec: 0,
+        formula: "Se suman las filas de arriba abajo sin superar mín(F<sub>c,Rd</sub> ; V<sub>wp,Rd</sub>/β)", sustitucion: `límite ${fmt(r.limite, 0)} kN → ${r.Fr.map((x, k) => `F<sub>${k + 1}</sub> = ${fmt(x, 0)}`).join(" ; ")}`, ref: "EN 1993-1-8 §6.2.7.2(7)" }),
+      num({ titulo: "Momento resistente de la unión", simbolo: "M<sub>j,Rd</sub>", unidad: "kNm", valor: r.MjRd, dec: 0, tol: 0.01,
+        formula: "M<sub>j,Rd</sub> = ΣF<sub>tr,Rd</sub>·h<sub>r</sub> (h<sub>r</sub> hasta el centro del ala comprimida del cartabón)", sustitucion: `${r.Fr.map((x, k) => `${fmt(x, 0)}·${fmt(r.h[k], 1)}`).join(" + ")} = ${fmt(r.MjRd, 0)} kNm ; M<sub>Ed</sub> = ${fmt(d.MEd, 0)} → ${ok(d.MEd <= r.MjRd)}`, ref: "EN 1993-1-8 §6.2.7.2" }),
+      num({ titulo: "Cortante resistente de la unión", simbolo: "V<sub>Rd</sub>", unidad: "kN", valor: r.VRd, dec: 0, tol: 0.01,
+        formula: "Por tornillo: mín(F<sub>v,Rd</sub> = 0,6f<sub>ub</sub>A<sub>s</sub>/γ<sub>M2</sub> ; aplastamiento en el ala y en la chapa) ; V<sub>Rd</sub> = 2·n<sub>filas</sub>·F<sub>mín</sub>",
+        sustitucion: `F<sub>v</sub> = ${fmt(r.Fv, 0)} ; F<sub>b,ala</sub> = ${fmt(r.Fbc, 0)} ; F<sub>b,chapa</sub> = ${fmt(r.Fbp, 0)} kN → V<sub>Rd</sub> = 2·${fmt(r.Fmin, 0)} = ${fmt(r.VRd, 0)} kN ; V<sub>Ed</sub> = ${fmt(d.VEd, 0)} → ${ok(d.VEd <= r.VRd)}`, ref: "EN 1993-1-8 Tabla 3.4",
+        nota: "Las filas a tracción también podrían resistir cortante (con la interacción de la Tabla 3.4); el SX lo deja del lado de la seguridad." }),
+    );
+    return pasos;
+  },
+};

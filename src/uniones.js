@@ -172,3 +172,70 @@ export function empalmePilar(sup, t, fp, wp, ew, tpa, acc, cargas, { gM2 = 1.25,
     Nw, k1w, wMin, wMax, gW, Anet, Nnet, FvU, FbUb, FbUi, sumFbU, NRdufp, NRdu: 2 * NRdufp,
   };
 }
+
+// ---------- Unión de alero (jarret) con chapa frontal extendida y cartabón (SX031, SN041) ----------
+/**
+ * Método simplificado de SN041: cada fila de tornillos se estudia por separado (sin grupos), del lado de la seguridad.
+ * c: pilar, b: dintel (el cartabón se corta del mismo perfil). d: geometría (mm), cargas (kN, kNm). Filas: 1 en el vuelo,
+ * 2 bajo el ala traccionada, 3…nt a paso p, y nv filas a cortante abajo.
+ */
+export function jarretPortico(c, b, t, d) {
+  const { fy, fu, tp, bp, hp, ex, d1, d2, p, p2, w, ep, ec, th, atf, aw, acf, epl, nt, alfa, Wh, hh, ts = 0, rigidizador = false, e1v, nv = 1 } = d;
+  const g2 = 1.25, E = 210000, s2 = Math.SQRT2, eps = Math.sqrt(235 / fy), cosT = Math.cos(th * Math.PI / 180);
+  const FtRd = 0.9 * t.fub * t.As / g2 / 1e3, sumFt = 2 * FtRd;
+  const mx = d1 - ex - 0.8 * s2 * atf, mp1 = (w - b.tw - 2 * 0.8 * s2 * aw) / 2;
+  const mp2 = d2 - (d1 - ex) - b.tf / cosT - 0.8 * s2 * atf, mc1 = (w - 0.8 * 2 * c.r - c.tw) / 2;
+  const emin = Math.min(ec, ep), npc = Math.min(emin, 1.25 * mc1), npe = Math.min(emin, 1.25 * mp1);
+  const Avc = Math.max(c.A - 2 * c.b * c.tf + c.tf * (c.tw + 2 * c.r), c.h * c.tw);
+  const lam1 = mp1 / (mp1 + ep), lam2 = mp2 / (mp1 + ep);
+  const tstub = (leff, tf, fyp, m, n) => {
+    const Mpl = 0.25 * leff * tf * tf * fyp;
+    const F1 = 4 * Mpl / m / 1e3, F2 = (2 * Mpl + n * sumFt * 1e3) / (m + n) / 1e3, F3 = sumFt;
+    return { leff, Mpl, F1, F2, F3, F: Math.min(F1, F2, F3) };
+  };
+  const omega = (beff) => 1 / Math.sqrt(1 + 1.3 * (beff * c.tw / Avc) ** 2);
+  const filas = [];
+  for (let i = 1; i <= nt; i++) {
+    const base = [2 * Math.PI * mc1, 4 * mc1 + 1.25 * ec, Math.PI * mc1 + p / 2, 2 * mc1 + 0.625 * ec + p / 2];
+    const ultima = i === nt && nt > 2;
+    let lc;
+    if (i === 1) lc = Math.min(2 * Math.PI * mc1, 4 * mc1 + 1.25 * ex, Math.PI * mc1 + 0.5 * p, 2 * mc1 + 0.625 * ec + 0.5 * p, ex + d2 / 2);
+    else if (i === 2) lc = Math.min(...base, Math.PI * mc1 + d2 / 2, 2 * mc1 + 0.625 * ec + d2 / 2, d2 / 2 + p / 2);
+    else if (ultima) lc = Math.min(...base, p2 / 2 + p / 2);
+    else lc = Math.min(...base, p);
+    let lb;
+    if (i === 1) lb = Math.min(2 * Math.PI * mx, Math.PI * mx + w, Math.PI * mx + 2 * ep, 4 * mx + 1.25 * ex, ep + 2 * mx + 0.625 * ex, 0.5 * bp, 0.5 * w + 2 * mx + 0.625 * ex);
+    else if (i === 2) lb = Math.min(2 * Math.PI * mp1, alfa * mp1);
+    else lb = Math.min(2 * Math.PI * mp1, 4 * mp1 + 1.25 * ep);
+    const fc = tstub(lc, c.tf, fy, mc1, npc), pl = tstub(lb, tp, fy, mp1, npe);
+    const om = omega(lc), Fwc = om * lc * c.tw * fy / 1e3;
+    const Fwb = i === 1 ? Infinity : lb * b.tw * fy / 1e3;
+    let Ffc = fc.F, Fwb2 = Fwb;
+    if (ultima) { const prev = filas[i - 2]; Ffc = Math.min(Ffc, prev.fc.F); Fwb2 = Math.min(Fwb, prev.Ft); }
+    const Ft = Math.min(Ffc, Fwc, pl.F, Fwb2);
+    filas.push({ i, lc, lb, fc, pl, om, Fwc, Fwb, Ffc, Fwb2, Ft, ultima });
+  }
+  const sumaFt = filas.reduce((s, f) => s + f.Ft, 0);
+  // Zona comprimida
+  const sp = s2 * tp;
+  const beffc = b.tf + 2 * s2 * acf + 5 * (c.tf + c.r) + sp, omc = omega(beffc), kwc = 0.7, dc = c.h - 2 * c.tf - 2 * c.r;
+  const lamp = 0.932 * Math.sqrt(beffc * dc * fy / (E * c.tw ** 2)), rho = lamp > 0.72 ? Math.min(1, (lamp - 0.2) / lamp ** 2) : 1;
+  const Fcwc1 = omc * kwc * beffc * c.tw * fy / 1e3, Fcwc2 = omc * kwc * rho * beffc * c.tw * fy / 1e3, Fcwc = Math.min(Fcwc1, Fcwc2);
+  const McRdh = Wh * fy / 1e6, Fcfh1 = McRdh * 1e3 / (hh - b.tf), Fcfh2 = b.b * b.tf * fy / 0.8 / 1e3, Fcfh = Math.min(Fcfh1, Fcfh2);
+  const FcRd = rigidizador ? Fcfh : Math.min(Fcwc, Fcfh);
+  // Panel de alma
+  const Vwp = 0.9 * fy * Avc / Math.sqrt(3) / 1e3;
+  const bs = ts ? Math.min(40 * eps * ts, c.h - 2 * c.r - 2 * ts - 2 * c.tf) : 0, Avcm = Avc + bs * c.tw, Vwpm = 0.9 * fy * Avcm / Math.sqrt(3) / 1e3;
+  const limite = Math.min(FcRd, Vwpm);
+  let acum = 0; const Fr = filas.map((f) => { const x = Math.max(0, Math.min(f.Ft, limite - acum)); acum += x; return x; });
+  // Brazos: desde el centro del ala comprimida del cartabón
+  const zc = hp - epl - b.tf / 2, ytop = [ex, ex + d2]; for (let i = 3; i <= nt; i++) ytop.push(ytop[i - 2] + p);
+  const h = ytop.map((y) => zc - y);
+  const MjRd = Fr.reduce((s, F, k) => s + F * h[k], 0) / 1e3;
+  // Cortante
+  const Fv = 0.6 * t.fub * t.As / g2 / 1e3;
+  const k1 = Math.min(2.8 * ec / t.d0 - 1.7, 1.4 * w / t.d0 - 1.7, 2.5), ad = Math.min(e1v / (3 * t.d0), p / (3 * t.d0) - 0.25), ab = Math.min(ad, t.fub / fu, 1);
+  const Fbc = k1 * ab * fu * t.d * c.tf / g2 / 1e3, Fbp = k1 * ab * fu * t.d * tp / g2 / 1e3;
+  const Fmin = Math.min(Fv, Fbc, Fbp), VRd = 2 * nv * Fmin;
+  return { FtRd, sumFt, mx, mp1, mp2, mc1, npc, npe, Avc, lam1, lam2, filas, sumaFt, sp, beffc, omc, kwc, dc, lamp, rho, Fcwc1, Fcwc2, Fcwc, McRdh, Fcfh1, Fcfh2, Fcfh, FcRd, Vwp, bs, Avcm, Vwpm, limite, Fr, h, MjRd, Fv, k1, ad, ab, Fbc, Fbp, Fmin, VRd, ok19: filas.every((f) => f.Ft <= 1.9 * FtRd) };
+}

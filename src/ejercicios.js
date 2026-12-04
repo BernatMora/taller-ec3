@@ -336,4 +336,10 @@ export const EJERCICIOS = [
     enunciado: "Nave de 30 m de luz con pórticos cada 7,2 m, pilares de 5,99 m (cumbrera a 7,30 m, pendiente 5°), pies articulados y aleros rígidos. Pilar PRS 800×250 (alma 6 mm, alas 12 mm) y dintel PRS 800×240 iguales de espesores, en S355. Cubierta con correas 2,16 kN/m y nieve 4,45 kN/m. Analiza la combinación 1,35G + 1,5S: empujes, α<sub>cr</sub>, imperfección, momento en el alero y flecha.",
     datos: { L: 30, hAlero: 5.988, alfa: 5, base: "articulada", pHw: 800, pB: 250, pTw: 6, pTf: 12, dHw: 800, dB: 240, dTw: 6, dTf: 12, g: 2.16, s: 4.45 },
   },
+  {
+    id: "union-alero", ref: "SX031", tipo: "union_alero", tema: "Pórticos",
+    titulo: "Unión de alero con chapa frontal y cartabón",
+    enunciado: "Unión rígida del dintel IPE 450 al pilar IPE 500 (S355) de un pórtico con pendiente de 5°, con cartabón cortado de otro IPE 450. Chapa de 990×200×20, M24 8.8 en 5 filas a tracción y una a cortante (geometría en los datos). El alma del pilar lleva rigidizador frente a la compresión y una chapa de refuerzo de 10 mm. Comprueba M<sub>Ed</sub> = 880 kNm y V<sub>Ed</sub> = 200 kN.",
+    datos: { pilar: "IPE 500", dintel: "IPE 450", acero: "S355", tornillo: "M24", grado: "8.8", hp: 990, bp: 200, tp: 20, nt: 5, ex: 50, d1: 90, d2: 100, p: 90, p2: 350, w: 100, ep: 50, ec: 50, epl: 40, e1v: 130, th: 5, atf: 8, aw: 6, acf: 6, alfa: 6.3, Wh: 3373.68, hh: 845.4, rigidizador: true, ts: 10, MEd: 880, VEd: 200 },
+  },
 ];

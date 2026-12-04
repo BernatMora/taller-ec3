@@ -703,3 +703,12 @@ test("Pórticos: SX030 análisis de nave a dos aguas", async () => {
   cerca(r.imp.phi, 1 / 312, 0.005); cerca(r.Heq, 0.535, 0.01); cerca(Math.max(r.Mrodilla, r.Mrodilla2), 670.6, 0.005);
   cerca(r.Npilar, 167.4, 0.003); cerca(r.Vpilar, 112.0, 0.01); cerca(r.wGS, 74, 0.01); cerca(r.wS, 44, 0.015);
 });
+
+test("Uniones: SX031 unión de alero (jarret)", async () => {
+  const U = await import("../src/uniones.js"), F = await import("../src/perfiles.js");
+  const r = U.jarretPortico(F.perfil("IPE 500"), F.perfil("IPE 450"), U.tornillo("M24", "8.8"), { fy: 355, fu: 510, tp: 20, bp: 200, hp: 990, ex: 50, d1: 90, d2: 100, p: 90, p2: 350, w: 100, ep: 50, ec: 50, th: 5, atf: 8, aw: 6, acf: 6, epl: 40, nt: 5, alfa: 6.3, Wh: 3373.68e3, hh: 845.4, ts: 10, rigidizador: true, e1v: 130 });
+  cerca(r.mx, 30.95, 0.002); cerca(r.mp1, 38.51, 0.002); cerca(r.mp2, 36.29, 0.002); cerca(r.mc1, 28.1, 0.002);
+  [298, 294, 291, 291, 291].forEach((v, k) => cerca(r.filas[k].Ft, v, 0.005));
+  cerca(r.Fcwc, 385, 0.005); cerca(r.Fcfh, 1231, 0.002); cerca(r.Vwpm, 1726, 0.01);
+  cerca(r.Fr[4], 57, 0.03); cerca(r.MjRd, 912, 0.003); cerca(r.Fv, 136, 0.005); cerca(r.Fbc, 353, 0.005); cerca(r.Fbp, 441, 0.005); cerca(r.VRd, 272, 0.005);
+});
