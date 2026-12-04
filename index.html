@@ -544,6 +544,22 @@ function leyendaCF(x, y) {
     <line x1="${x}" y1="${y + 32}" x2="${x + 22}" y2="${y + 32}" class="cf-bruta"/><text class="dimtxt" x="${x + 28}" y="${y + 36}">no eficaz</text>`;
 }
 
+// Gráfico temperatura-tiempo (gas y acero) para las fichas de fuego
+function graficoFuego({ curva, hist, tMax, tRef, ta, gas = "gas (ISO 834)", acero }) {
+  const gx = 60, gy = 30, gw = 300, gh = 230, yMax = 1200;
+  const X = (t) => gx + gw * t / tMax, Y = (th) => gy + gh * (1 - th / yMax);
+  let s = `<path class="dim" d="M${gx} ${gy} V${gy + gh} H${gx + gw}"/>`;
+  for (let th = 0; th <= yMax; th += 200) s += `<text class="dimtxt" x="${gx - 6}" y="${Y(th) + 4}" text-anchor="end">${th}</text><path d="M${gx} ${Y(th)} H${gx + gw}" stroke="var(--muted)" opacity=".15"/>`;
+  for (let t = 0; t <= tMax; t += tMax > 60 ? 30 : 15) s += `<text class="dimtxt" x="${X(t)}" y="${gy + gh + 16}" text-anchor="middle">${t}</text>`;
+  s += `<text class="dimtxt" x="${gx + gw}" y="${gy + gh + 32}" text-anchor="end">t (min)</text><text class="dimtxt" x="${gx - 6}" y="${gy - 10}">θ (°C)</text>`;
+  let pg = ""; for (let i = 0; i <= 120; i++) { const t = tMax * i / 120; pg += `${i ? "L" : "M"}${X(t)} ${Y(curva(t))} `; }
+  s += `<path d="${pg}" fill="none" stroke="#d9480f" stroke-width="1.6"/><text class="cargatxt" x="${X(tMax * 0.55)}" y="${Y(curva(tMax * 0.55)) - 8}">${gas}</text>`;
+  s += `<path d="${hist.filter((h) => h[0] <= tMax).map(([t, , a], i) => `${i ? "L" : "M"}${X(t)} ${Y(a)}`).join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
+  s += `<path class="dim" d="M${X(tRef)} ${gy + gh} V${Y(ta)} H${gx}" stroke-dasharray="3 3"/><circle cx="${X(tRef)}" cy="${Y(ta)}" r="4" fill="var(--accent)"/>`;
+  s += `<text class="dimtxt" x="${X(tRef) - 8}" y="${Y(ta) - 10}" text-anchor="end">${acero}</text>`;
+  return s;
+}
+
 function esquema(tipo, d) {
   const W = 560, H = 330;
   let s = "";
@@ -651,7 +667,7 @@ function esquema(tipo, d) {
     s += cota(xR + 70, yC, xR + 70, yb, `h = ${fmt(d.h, 2)} m`);
     s += `<text class="dimtxt" x="${xL + 12}" y="${yA + 20}">α = ${fmt(d.alfa, 1)}°</text>`;
     s += `<text class="dimtxt" x="${xC}" y="20" text-anchor="middle">Cargas de viento por pórtico [kN/m], s = ${fmt(d.s, 2)} m, c<tspan font-size="9" dy="3">pi</tspan><tspan dy="-3"> = ${fmt(d.cpi, 1)}</tspan></text>`;
-  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta", "viga_fuego", "pilar_fuego", "curva_parametrica", "viga_fuego_vuelco"].includes(tipo)) {
+  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta", "viga_fuego", "pilar_fuego", "curva_parametrica", "viga_fuego_vuelco", "viga_cajon_fuego"].includes(tipo)) {
     const x0 = 40, x1 = 400, yb = 170;
     const n = 14;
     for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n; s += flecha(x, yb - 55, x, yb - 6); }
@@ -1068,6 +1084,18 @@ function esquema(tipo, d) {
       s += `<text class="dimtxt" x="${ox + sw / 2}" y="${oy + sd + sh + 20}" text-anchor="middle">${fmt(d.a, 1)} × ${fmt(d.b, 1)} × ${fmt(d.h, 2)} m</text>`;
       s += `<text class="dimtxt" x="${ox + sw / 2}" y="${oy + sd + sh + 36}" text-anchor="middle">Γ = ${fmt(r.G, 2)} · O = ${fmt(r.O, 3)}</text>`;
       s += `<text class="dimtxt" x="${ox + sw / 2}" y="${oy + sd + sh + 52}" text-anchor="middle">control: ${r.ventilacion ? "ventilación" : "combustible"}</text>`;
+    }
+  } else if (tipo === "viga_cajon_fuego") {
+    let r; try { r = fg.vigaCajonFuego({ ...d, fy: 355, tiempo: Math.max(d.tiempo, 1) }); } catch { r = null; }
+    if (r && isFinite(r.ta)) {
+      const tMax = Math.max(15, Math.ceil(d.tiempo / 15) * 15 + 15), full = fg.aceroSinProteger({ AmV: r.AmV, tFin: tMax });
+      s += graficoFuego({ curva: fg.ISO, hist: full.hist, tMax, tRef: d.tiempo, ta: r.ta, acero: `acero ${Math.round(r.ta)} °C a R${d.tiempo}` });
+      const yc = 30 + 230 * (1 - r.tcr / 1200); s += `<path d="M60 ${yc} H360" stroke="#c92a2a" stroke-dasharray="6 3"/><text class="dimtxt" x="358" y="${yc - 4}" text-anchor="end" fill="#c92a2a">θcr ${Math.round(r.tcr)} °C</text>`;
+      const cx = 455, cy = 120, sc = 120 / Math.max(d.h, d.b), B = d.b * sc, Hh = d.h * sc, TF = Math.max(d.tf * sc, 2), TW = Math.max(d.tw * sc, 2);
+      s += `<path class="seccion" fill-rule="evenodd" d="M${cx - B / 2} ${cy - Hh / 2} h${B} v${Hh} h${-B} Z M${cx - B / 2 + TW} ${cy - Hh / 2 + TF} v${Hh - 2 * TF} h${B - 2 * TW} v${-(Hh - 2 * TF)} Z"/>`;
+      s += `<text class="dimtxt" x="${cx}" y="${cy + Hh / 2 + 20}" text-anchor="middle">cajón ${d.h}×${d.b}, t ${d.tf === d.tw ? d.tf : d.tf + "/" + d.tw}</text>`;
+      s += `<text class="dimtxt" x="${cx}" y="${cy + Hh / 2 + 36}" text-anchor="middle">4 caras · A<tspan font-size="8" dy="3">m</tspan><tspan dy="-3">/V = ${fmt(r.AmV, 0)} m⁻¹</tspan></text>`;
+      s += `<text class="dimtxt" x="${cx}" y="${cy + Hh / 2 + 52}" text-anchor="middle">θ<tspan font-size="8" dy="3">cr</tspan><tspan dy="-3"> = ${Math.round(r.tcr)} °C</tspan></text>`;
     }
   } else if (tipo === "pilar_esquina_sea") {
     const x = 170, top = 50, bot = 280, qy = 1.5 * d.wy * d.by, qz = 1.5 * d.wz * d.bz;

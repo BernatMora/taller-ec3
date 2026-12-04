@@ -2188,3 +2188,40 @@ TIPOS.viga_fuego_vuelco = {
     ];
   },
 };
+
+TIPOS.viga_cajon_fuego = {
+  nombre: "Viga cajón soldada sin proteger en situación de incendio (EN 1993-1-2)",
+  norma: NORMA_FUEGO,
+  campos: [
+    { k: "acero", t: "acero", n: "Acero" },
+    { k: "h", t: "num", n: "Canto total h", u: "mm" }, { k: "b", t: "num", n: "Ancho de las alas b", u: "mm" },
+    { k: "tf", t: "num", n: "Espesor de las alas tf", u: "mm" }, { k: "tw", t: "num", n: "Espesor de las almas tw", u: "mm" },
+    { k: "L", t: "num", n: "Luz", u: "m" }, { k: "gk", t: "num", n: "Carga permanente gk (incluido peso propio)", u: "kN/m" },
+    { k: "qk", t: "num", n: "Carga variable qk", u: "kN/m" }, { k: "psi", t: "num", n: "ψ₂ de la variable (nieve bajo 1000 m: 0)", u: "" },
+    { k: "tiempo", t: "num", n: "Resistencia exigida (curva ISO 834)", u: "min" },
+  ],
+  pasos(d) {
+    const m = ec3.acero(d.acero, Math.max(d.tf, d.tw)), r = fg.vigaCajonFuego({ ...d, fy: m.fy });
+    const ok = (x) => (x ? "CUMPLE" : "NO CUMPLE");
+    return [
+      opc({ titulo: "Clase de la sección en incendio", simbolo: "Clase", valor: r.clase, opciones: [1, 2, 3, 4],
+        formula: "ε<sub>fi</sub> = 0,85√(235/f<sub>y</sub>) ; ala interna comprimida c/t ≤ 33ε ; alma en flexión c/t ≤ 72ε (clase 1)", sustitucion: `ε<sub>fi</sub> = ${fmt(r.eps, 3)} ; ala (b − 2t<sub>w</sub>)/t<sub>f</sub> = ${fmt(r.rAla, 1)} vs ${fmt(33 * r.eps, 1)} ; alma ${fmt(r.rAlma, 1)} vs ${fmt(72 * r.eps, 1)}`, ref: "EN 1993-1-2 §4.2.2" }),
+      num({ titulo: "Momento en situación de incendio", simbolo: "M<sub>fi,d</sub>", unidad: "kNm", valor: r.MfiEd, dec: 1,
+        formula: "M<sub>fi,d</sub> = (g<sub>k</sub> + ψ₂q<sub>k</sub>)·L²/8 (combinación accidental)", sustitucion: `(${d.gk} + ${d.psi}·${d.qk})·${d.L}²/8 = ${fmt(r.MfiEd, 1)} kNm`, ref: "EN 1991-1-2 §4.3",
+        nota: "Con ψ₂ = 0 la nieve no actúa durante el incendio: solo queda el peso." }),
+      num({ titulo: "Factor de sección", simbolo: "A<sub>m</sub>/V", unidad: "m⁻¹", valor: r.AmV, dec: 1,
+        formula: d.tf === d.tw ? "Cajón de espesor constante: A<sub>m</sub>/V = 1/t" : "A<sub>m</sub>/V = 2(b + h)/A", sustitucion: `${fmt(r.AmV, 1)} m⁻¹`, ref: "EN 1993-1-2 Tabla 4.2",
+        nota: "Las chapas gruesas se calientan despacio: 40 m⁻¹ es un factor de sección muy bajo comparado con un IPE (unos 190)." }),
+      info({ titulo: `Temperatura del acero a los ${d.tiempo} min`, simbolo: "θ<sub>a</sub>", unidad: "°C", valor: r.ta, dec: 0, tol: 0.02,
+        formula: "Δθ<sub>a</sub> = (A<sub>m</sub>/V)/(c<sub>a</sub>ρ<sub>a</sub>)·ḣ<sub>net</sub>·Δt (k<sub>sh</sub> = 1 en secciones cerradas)", sustitucion: `Paso a paso con Δt = 5 s → gas ${fmt(r.tg, 0)} °C, acero ${fmt(r.ta, 0)} °C`, ref: "EN 1993-1-2 §4.2.5.1",
+        nota: "El SX036 obtiene 646 °C; sus primeros incrementos de la tabla no cuadran con la fórmula (parecen usar otro c<sub>a</sub>). Aquí se aplica la fórmula tal cual, como en el resto de fichas." }),
+      num({ titulo: "Grado de utilización", simbolo: "μ₀", unidad: "", valor: r.mu0, dec: 3,
+        formula: "μ₀ = M<sub>fi,d</sub>/M<sub>fi,Rd,0</sub> ; M<sub>fi,Rd,0</sub> = W<sub>pl</sub>f<sub>y</sub> (a 20 °C)", sustitucion: `W<sub>pl</sub> = ${fmt(r.Wpl / 1e3, 0)} cm³ → M<sub>fi,Rd,0</sub> = ${fmt(r.Mfi0, 1)} → μ₀ = ${fmt(r.mu0, 3)}`, ref: "EN 1993-1-2 §4.2.4" }),
+      num({ titulo: "Temperatura crítica", simbolo: "θ<sub>a,cr</sub>", unidad: "°C", valor: r.tcr, dec: 0,
+        formula: "θ<sub>cr</sub> = 39,19·ln[1/(0,9674μ₀<sup>3,833</sup>) − 1] + 482", sustitucion: `${fmt(r.tcr, 0)} °C ; θ<sub>a</sub> = ${fmt(r.ta, 0)} °C → ${ok(r.ta <= r.tcr)}`, ref: "EN 1993-1-2 §4.2.4 (4.22)" }),
+      num({ titulo: "Momento resistente en incendio", simbolo: "M<sub>fi,t,Rd</sub>", unidad: "kNm", valor: r.MfiRd, dec: 1, tol: 0.02,
+        formula: "M<sub>fi,Rd</sub> = k<sub>y,θ</sub>·W<sub>pl</sub>f<sub>y</sub>/(κ₁κ₂), κ₁ = κ₂ = 1", sustitucion: `k<sub>y,θ</sub> = ${fmt(r.ky, 3)} → ${fmt(r.MfiRd, 1)} kNm ; M<sub>fi,d</sub> = ${fmt(r.MfiEd, 1)} → ${ok(r.MfiEd <= r.MfiRd)}`, ref: "EN 1993-1-2 §4.2.3.3",
+        nota: "Las dos comprobaciones (temperatura y resistencia) son equivalentes y deben dar el mismo veredicto." }),
+    ];
+  },
+};

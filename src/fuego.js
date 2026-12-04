@@ -193,3 +193,19 @@ export function vigaFuegoVuelco(p, d) {
   const VfiRd = ky * Av * fy / Math.sqrt(3) / 1e3;
   return { F, MEd, VEd, eta, MfiEd, VfiEd, Lc, Mcr, ...T, ky, kE, cl, W, lLT, lLTt, alfa, phi, chi, MbfiRd, Av, VfiRd };
 }
+
+// Viga cajón soldada sin proteger, 4 caras (SX036). Medidas en mm, cargas en kN/m.
+export function vigaCajonFuego(d) {
+  const { fy, b, h, tf, tw, L, gk, qk, psi, tiempo } = d;
+  const hw = h - 2 * tf, Af = b * tf, Aw = hw * tw, A = 2 * Af + 2 * Aw;
+  const eps = 0.85 * Math.sqrt(235 / fy);
+  const rAla = (b - 2 * tw) / tf, rAlma = hw / tw;
+  const clase = rAla <= 33 * eps && rAlma <= 72 * eps ? 1 : rAla <= 38 * eps && rAlma <= 83 * eps ? 2 : rAla <= 42 * eps && rAlma <= 124 * eps ? 3 : 4;
+  const MfiEd = (gk + psi * qk) * L ** 2 / 8;
+  const AmV = tf === tw ? 1000 / tf : 2 * (b + h) / A * 1000;
+  const r = aceroSinProteger({ AmV, ksh: 1, tFin: tiempo });
+  const Wpl = 2 * (2 * Aw * hw / 4 / 2 + Af * (h - tf) / 2);
+  const Mfi0 = Wpl * fy / 1e6, mu0 = MfiEd / Mfi0, tcr = tempCritica(mu0);
+  const ky = kyTheta(r.ta), MfiRd = ky * Mfi0;
+  return { hw, Af, Aw, A, eps, rAla, rAlma, clase, MfiEd, AmV, ta: r.ta, hist: r.hist, tg: ISO(tiempo), Wpl, Mfi0, mu0, tcr, ky, MfiRd };
+}

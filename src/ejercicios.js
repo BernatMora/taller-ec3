@@ -246,4 +246,10 @@ export const EJERCICIOS = [
     enunciado: "Viga HEA 280 de S235 de 7,6 m que recibe una carga puntual a 4,6 m del apoyo izquierdo (G<sub>k</sub> = 35 kN, Q<sub>k</sub> = 43 kN). Está arriostrada lateralmente en los apoyos y bajo la carga (C₁ = 1,77 en el tramo de 4,6 m) y protegida con 10 mm de vermiculita proyectada (λ<sub>p</sub> = 0,12 W/mK, c<sub>p</sub> = 1100 J/kgK, ρ<sub>p</sub> = 550 kg/m³) por sus 4 caras. Comprueba R30.",
     datos: { perfil: "HEA 280", acero: "S235", L: 7.6, c: 4.6, Gk: 35, Qk: 43, psi: 0.3, C1: 1.77, curva: "ISO 834", tiempo: 30, Gamma: 1, tmaxP: 30, xP: 1, caras: "4", protegido: true, tipoProt: "contorno", dp: 10, lp: 0.12, cp: 1100, rhop: 550 },
   },
+  {
+    id: "viga-cajon-fuego", ref: "SX036", tipo: "viga_cajon_fuego", tema: "Resistencia al fuego",
+    titulo: "Viga cajón de cubierta de 35 m sin proteger, R30",
+    enunciado: "Viga cajón soldada de cubierta, de S355, con 35 m de luz y separada 10 m de las contiguas. Chapas de 25 mm: alas de 450 mm y canto total de 700 mm. Cargas: peso propio 4,32 kN/m, cubierta 5,0 kN/m y nieve 11,25 kN/m (ψ₂ = 0). Expuesta por las 4 caras y sin protección. ¿Alcanza R30?",
+    datos: { acero: "S355", h: 700, b: 450, tf: 25, tw: 25, L: 35, gk: 9.32, qk: 11.25, psi: 0, tiempo: 30 },
+  },
 ];

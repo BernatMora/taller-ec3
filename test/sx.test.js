@@ -600,3 +600,11 @@ test("Fuego: SX048 viga con pandeo lateral", async () => {
   cerca(r.ta, 396, 0.002); cerca(r.kE, 0.704, 0.002); assert.equal(r.cl.clase, 3); cerca(r.VfiRd, 430.6, 0.002);
   cerca(r.MbfiRd, 167.6, 0.025); // el SX usa Wpl en la esbeltez
 });
+
+test("Fuego: SX036 viga cajón", async () => {
+  const f = await import("../src/fuego.js");
+  const r = f.vigaCajonFuego({ fy: 355, b: 450, h: 700, tf: 25, tw: 25, L: 35, gk: 9.32, qk: 11.25, psi: 0, tiempo: 30 });
+  assert.equal(r.clase, 1); cerca(r.MfiEd, 1427.1, 0.001); cerca(r.AmV, 40, 0.001); cerca(r.Wpl, 12875000, 0.001);
+  cerca(r.Mfi0, 4570.6, 0.001); cerca(r.mu0, 0.31, 0.01); cerca(r.tcr, 659, 0.003);
+  cerca(r.ta, 646, 0.02); // el SX da 646 °C; con la fórmula paso a paso salen 636 °C
+});
