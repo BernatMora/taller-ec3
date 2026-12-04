@@ -2671,3 +2671,44 @@ TIPOS.viga_momentos_apoyo = {
     ];
   },
 };
+
+TIPOS.analisis_nave = {
+  nombre: "Análisis elástico de un pórtico de nave a dos aguas",
+  norma: "EN 1993-1-1 §5.2 y §5.3 · cálculo matricial con nudos de alero rígidos",
+  campos: [
+    { k: "L", t: "num", n: "Luz", u: "m" }, { k: "hAlero", t: "num", n: "Altura de los pilares (alero)", u: "m" }, { k: "alfa", t: "num", n: "Pendiente de la cubierta", u: "°" },
+    { k: "base", t: "lista", n: "Bases de los pilares", op: ["articulada", "empotrada"] },
+    { k: "pHw", t: "num", n: "Pilar: canto del alma", u: "mm" }, { k: "pB", t: "num", n: "Pilar: ancho de alas", u: "mm" }, { k: "pTw", t: "num", n: "Pilar: espesor del alma", u: "mm" }, { k: "pTf", t: "num", n: "Pilar: espesor de alas", u: "mm" },
+    { k: "dHw", t: "num", n: "Dintel: canto del alma", u: "mm" }, { k: "dB", t: "num", n: "Dintel: ancho de alas", u: "mm" }, { k: "dTw", t: "num", n: "Dintel: espesor del alma", u: "mm" }, { k: "dTf", t: "num", n: "Dintel: espesor de alas", u: "mm" },
+    { k: "g", t: "num", n: "Cubierta y correas por metro de faldón", u: "kN/m" }, { k: "s", t: "num", n: "Nieve (en proyección horizontal)", u: "kN/m" },
+  ],
+  pasos(d) {
+    const pil = pt.seccionPRS(d.pHw, d.pB, d.pTw, d.pTf), din = pt.seccionPRS(d.dHw, d.dB, d.dTw, d.dTf);
+    const r = pt.analisisNave({ ...d, pilar: pil, dintel: din }), a = d.alfa * Math.PI / 180, ok = (x) => (x ? "CUMPLE" : "NO CUMPLE");
+    const lim = (txt, x) => { const p = num(x); p.tipo = "info"; return p; };
+    return [
+      num({ titulo: "Inercia de los perfiles armados", simbolo: "I<sub>y</sub>", unidad: "cm⁴", valor: pil.I / 1e4, dec: 0,
+        formula: "PRS: A = 2bt<sub>f</sub> + h<sub>w</sub>t<sub>w</sub> ; I<sub>y</sub> = [bh³ − (b − t<sub>w</sub>)h<sub>w</sub>³]/12", sustitucion: `pilar: A = ${fmt(pil.A / 100, 1)} cm², I<sub>y</sub> = ${fmt(pil.I / 1e4, 0)} cm⁴, ${fmt(pil.masa, 1)} kg/m ; dintel: A = ${fmt(din.A / 100, 1)} cm², I<sub>y</sub> = ${fmt(din.I / 1e4, 0)} cm⁴, ${fmt(din.masa, 1)} kg/m`, ref: "propiedades de la sección" }),
+      num({ titulo: "Carga ELU sobre el dintel (combinación 101)", simbolo: "q<sub>Ed</sub>", unidad: "kN/m", valor: r.elu.qD, dec: 2,
+        formula: "1,35(g + peso del dintel) + 1,5·s·cos α (por metro de faldón)", sustitucion: `1,35·(${fmt(d.g, 2)} + ${fmt(r.elu.ppD, 3)}) + 1,5·${fmt(d.s, 2)}·cos ${fmt(d.alfa, 1)}° = ${fmt(r.elu.qD, 2)} kN/m`, ref: "EN 1990 ec. 6.10",
+        nota: "La nieve se da en proyección horizontal: por metro de faldón vale s·cos α." }),
+      num({ titulo: "Reacción vertical en cada pie", simbolo: "V<sub>Ed</sub>", unidad: "kN", valor: Math.abs(r.V1), dec: 1,
+        formula: "Por simetría, la mitad de toda la carga vertical", sustitucion: `ΣV = ${fmt(r.VEd, 1)} kN → V = ${fmt(Math.abs(r.V1), 1)} kN por pilar`, ref: "equilibrio" }),
+      lim("", { titulo: "Empuje horizontal en cada pie", simbolo: "H<sub>Ed</sub>", unidad: "kN", valor: Math.abs(r.H1), dec: 1, tol: 0.01,
+        formula: "Pórtico hiperestático: cálculo matricial (o fórmulas de pórticos a dos aguas)", sustitucion: `H = ${fmt(Math.abs(r.H1), 1)} kN hacia dentro en los dos pies`, ref: "cálculo elástico de primer orden",
+        nota: "Las cargas verticales abren el pórtico: los pies empujan hacia fuera y la cimentación tiene que retenerlos." }),
+      lim("", { titulo: "Factor de carga crítica", simbolo: "α<sub>cr</sub>", unidad: "", valor: r.alfaCr, dec: 2, tol: 0.02,
+        formula: "Análisis de pandeo global (autovalores) con la combinación de mayor carga vertical", sustitucion: `α<sub>cr</sub> = ${fmt(r.alfaCr, 2)} ${r.alfaCr >= 10 ? "≥ 10 → basta el cálculo de primer orden" : "< 10 → hay que considerar el segundo orden"}`, ref: "EN 1993-1-1 §5.2.1(3)" }),
+      num({ titulo: "Imperfección global", simbolo: "φ", unidad: "‰", valor: r.imp.phi * 1000, dec: 3,
+        formula: "φ = (1/200)·α<sub>h</sub>·α<sub>m</sub> ; α<sub>h</sub> = 2/√h ; α<sub>m</sub> = √[0,5(1 + 1/m)] con m = 2", sustitucion: `h = ${fmt(r.htot, 2)} m → α<sub>h</sub> = ${fmt(r.imp.ah, 3)} ; α<sub>m</sub> = ${fmt(r.imp.am, 3)} → φ = 1/${fmt(1 / r.imp.phi, 0)}`, ref: "EN 1993-1-1 §5.3.2(3)",
+        nota: "Con solo cargas gravitatorias H<sub>Ed</sub> = 0 < 0,15V<sub>Ed</sub>, así que la imperfección no se puede despreciar." }),
+      num({ titulo: "Fuerza horizontal equivalente", simbolo: "H<sub>eq</sub>", unidad: "kN", valor: r.Heq, dec: 3,
+        formula: "H<sub>eq</sub> = φ·V<sub>Ed</sub> (en cabeza del pilar)", sustitucion: `${fmt(r.imp.phi * 1000, 3)}‰·${fmt(Math.abs(r.V1), 1)} = ${fmt(r.Heq, 3)} kN`, ref: "EN 1993-1-1 §5.3.2(7)" }),
+      lim("", { titulo: "Momento en el alero (cabeza del pilar)", simbolo: "M<sub>y,Ed</sub>", unidad: "kNm", valor: Math.max(r.Mrodilla, r.Mrodilla2), dec: 1, tol: 0.015,
+        formula: "Pie articulado: M<sub>alero</sub> = H·h<sub>pilar</sub> (más el efecto de H<sub>eq</sub>)", sustitucion: `${fmt(r.Mrodilla, 1)} y ${fmt(r.Mrodilla2, 1)} kNm en los dos aleros ; en cumbrera ${fmt(r.Mcumbrera, 1)} kNm ; pilar N = ${fmt(r.Npilar, 1)} kN, V = ${fmt(r.Vpilar, 1)} kN`, ref: "cálculo elástico de primer orden",
+        nota: "Con el pie articulado, el momento en cabeza sale directamente del empuje: H × altura del pilar." }),
+      num({ titulo: "Flecha en cumbrera con G + S", simbolo: "w", unidad: "mm", valor: r.wGS, dec: 1, tol: 0.03,
+        formula: "Cálculo ELS (sin coeficientes) ; límite orientativo L/200 en cubiertas", sustitucion: `w = ${fmt(r.wGS, 1)} mm = L/${fmt(d.L * 1000 / r.wGS, 0)} ; con la nieve sola ${fmt(r.wS, 1)} mm = L/${fmt(d.L * 1000 / r.wS, 0)} → ${ok(r.wGS <= d.L * 1000 / 200)}`, ref: "EN 1990 §A1.4" }),
+    ];
+  },
+};

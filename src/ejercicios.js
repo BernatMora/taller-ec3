@@ -330,4 +330,10 @@ export const EJERCICIOS = [
     enunciado: "Viga IPE 500 de S355 y 9,8 m, arriostrada solo en los apoyos, sin carga en el vano (se desprecia el peso propio). Momentos en A: permanente 5 kNm y sobrecarga 55 kNm; en B, en el mismo sentido de giro: 5 y 35,2 kNm. Comprueba el pandeo lateral con el método simplificado.",
     datos: { perfil: "IPE 500", acero: "S355", L: 9.8, MGA: 5, MQA: 55, MGB: 5, MQB: 35.2 },
   },
+  {
+    id: "portico-nave-prs", ref: "SX030", tipo: "analisis_nave", tema: "Pórticos",
+    titulo: "Análisis de un pórtico de nave de 30 m con perfiles armados",
+    enunciado: "Nave de 30 m de luz con pórticos cada 7,2 m, pilares de 5,99 m (cumbrera a 7,30 m, pendiente 5°), pies articulados y aleros rígidos. Pilar PRS 800×250 (alma 6 mm, alas 12 mm) y dintel PRS 800×240 iguales de espesores, en S355. Cubierta con correas 2,16 kN/m y nieve 4,45 kN/m. Analiza la combinación 1,35G + 1,5S: empujes, α<sub>cr</sub>, imperfección, momento en el alero y flecha.",
+    datos: { L: 30, hAlero: 5.988, alfa: 5, base: "articulada", pHw: 800, pB: 250, pTw: 6, pTf: 12, dHw: 800, dB: 240, dTw: 6, dTf: 12, g: 2.16, s: 4.45 },
+  },
 ];

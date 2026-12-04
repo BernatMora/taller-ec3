@@ -137,3 +137,47 @@ export function estabilidadPortico(d) {
   const cr = alfaCr(modCr, d.nDiv || 4);
   return { htot, Lt, imp, Himp, H, an, mod, plantas, alfaMin: Math.min(...plantas.map((p) => p.alfa)), cr, alfaCr: cr.alfa, amplif: cr.alfa > 1 ? 1 / (1 - 1 / cr.alfa) : Infinity };
 }
+
+/** Pórtico a dos aguas de una nave. d = {L (m), hAlero (m), alfa (°), pilar {A, I, masa}, dintel {A, I, masa},
+ *  g (kN/m por metro de faldón), s (kN/m en proyección horizontal), gG, gQ, base: "articulada"|"empotrada", Heq (N en cabeza del pilar izquierdo)} */
+export function porticoNave(d) {
+  const L = d.L * 1000, h = d.hAlero * 1000, a = (d.alfa * Math.PI) / 180, f = (L / 2) * Math.tan(a);
+  const nodos = [{ x: 0, y: 0 }, { x: 0, y: h }, { x: L / 2, y: h + f }, { x: L, y: h }, { x: L, y: 0 }];
+  const ppP = (d.pilar.masa * 9.81) / 1000, ppD = (d.dintel.masa * 9.81) / 1000; // kN/m
+  const qD = d.gG * (d.g + ppD) + d.gQ * d.s * Math.cos(a); // por metro de barra (la nieve va en proyección horizontal)
+  const qP = d.gG * ppP;
+  const barras = [
+    { i: 0, j: 1, ...d.pilar, q: qP, tipo: "pilar" }, { i: 1, j: 2, ...d.dintel, q: qD, tipo: "dintel" },
+    { i: 2, j: 3, ...d.dintel, q: qD, tipo: "dintel" }, { i: 4, j: 3, ...d.pilar, q: qP, tipo: "pilar" },
+  ];
+  const emp = d.base === "empotrada";
+  const apoyos = [{ n: 0, ux: true, uy: true, rz: emp }, { n: 4, ux: true, uy: true, rz: emp }];
+  const cargas = d.Heq ? [{ n: 1, Fx: d.Heq }] : [];
+  return { nodos, barras, apoyos, cargas, f, qD, qP, ppP, ppD };
+}
+
+/** Análisis de la nave (SX030): esfuerzos ELU, αcr, imperfección y flechas ELS. */
+export function analisisNave(d) {
+  const elu = porticoNave({ ...d, gG: d.gG ?? 1.35, gQ: d.gQ ?? 1.5 });
+  const an = analizar(elu, 1);
+  const VEd = Math.abs(an.R[1] + an.R[13]) / 1e3; // kN, suma de reacciones verticales (positivas hacia arriba)
+  const H1 = an.R[0] / 1e3, V1 = an.R[1] / 1e3, H2 = an.R[12] / 1e3, V2 = an.R[13] / 1e3;
+  const cr = alfaCr(elu, 8);
+  const htot = d.hAlero + elu.f / 1000, imp = imperfeccionGlobal(htot, 2);
+  const Heq = imp.phi * Math.abs(V1);
+  const eluImp = analizar(porticoNave({ ...d, gG: d.gG ?? 1.35, gQ: d.gQ ?? 1.5, Heq: Heq * 1e3 }), 1);
+  const esf = eluImp.esf;
+  const Mrodilla = Math.abs(esf[0].Mj) / 1e6, Npilar = Math.abs(esf[0].N) / 1e3, Vpilar = Math.abs(esf[0].Vi) / 1e3;
+  const Mrodilla2 = Math.abs(esf[3].Mj) / 1e6;
+  const Mcumbrera = Math.abs(esf[1].Mj) / 1e6;
+  // ELS: flecha en cumbrera con G + S y con S
+  const els = (gG, gQ, g = d.g) => analizar(porticoNave({ ...d, g, gG, gQ }), 1).desp[2].uy;
+  const wGS = -els(1, 1), wS = -(els(1, 1) - els(1, 0));
+  return { htot, elu, an, H1, V1, H2, V2, VEd, cr, alfaCr: cr.alfa, imp, Heq, Mrodilla, Mrodilla2, Mcumbrera, Npilar, Vpilar, wGS, wS };
+}
+
+/** Sección en I armada (PRS) sin acuerdos: hw, b, tw, tf en mm. */
+export function seccionPRS(hw, b, tw, tf) {
+  const h = hw + 2 * tf, A = 2 * b * tf + hw * tw, I = (b * h ** 3 - (b - tw) * hw ** 3) / 12;
+  return { h, A, I, masa: (A * 7850) / 1e6 };
+}

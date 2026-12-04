@@ -695,3 +695,11 @@ test("Vigas: SX007 carga puntual arriostrada y SX011 momentos en apoyos", async 
   cerca(r["Momento de cálculo en A"], 89.3, 0.002); cerca(r["Relación de momentos"], 0.666, 0.002); cerca(r["Esbeltez a pandeo lateral"], 2.675, 0.005);
   cerca(r["Coeficiente de reducción χLT"], 0.140, 0.01); cerca(r["Resistencia a pandeo lateral"], 109, 0.01);
 });
+
+test("Pórticos: SX030 análisis de nave a dos aguas", async () => {
+  const P = await import("../src/portico.js");
+  const r = P.analisisNave({ L: 30, hAlero: 5.988, alfa: 5, base: "articulada", pilar: P.seccionPRS(800, 250, 6, 12), dintel: P.seccionPRS(800, 240, 6, 12), g: 2.16, s: 4.45 });
+  cerca(Math.abs(r.H1), 111.28, 0.005); cerca(Math.abs(r.V1), 167.12, 0.003); cerca(r.alfaCr, 29.98, 0.01);
+  cerca(r.imp.phi, 1 / 312, 0.005); cerca(r.Heq, 0.535, 0.01); cerca(Math.max(r.Mrodilla, r.Mrodilla2), 670.6, 0.005);
+  cerca(r.Npilar, 167.4, 0.003); cerca(r.Vpilar, 112.0, 0.01); cerca(r.wGS, 74, 0.01); cerca(r.wS, 44, 0.015);
+});

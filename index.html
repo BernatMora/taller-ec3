@@ -679,7 +679,7 @@ function esquema(tipo, d) {
     s += cota(xR + 70, yC, xR + 70, yb, `h = ${fmt(d.h, 2)} m`);
     s += `<text class="dimtxt" x="${xL + 12}" y="${yA + 20}">α = ${fmt(d.alfa, 1)}°</text>`;
     s += `<text class="dimtxt" x="${xC}" y="20" text-anchor="middle">Cargas de viento por pórtico [kN/m], s = ${fmt(d.s, 2)} m, c<tspan font-size="9" dy="3">pi</tspan><tspan dy="-3"> = ${fmt(d.cpi, 1)}</tspan></text>`;
-  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta", "viga_fuego", "pilar_fuego", "curva_parametrica", "viga_fuego_vuelco", "viga_cajon_fuego", "losa_mixta_fuego", "viga_embebida_fuego", "pilar_embebido_fuego", "tubo_relleno_fuego", "pilar_tubo", "pilar_tubo_fuego", "subgrado_acero", "estabilidad_portico", "viga_puntual", "viga_momentos_apoyo"].includes(tipo)) {
+  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta", "viga_fuego", "pilar_fuego", "curva_parametrica", "viga_fuego_vuelco", "viga_cajon_fuego", "losa_mixta_fuego", "viga_embebida_fuego", "pilar_embebido_fuego", "tubo_relleno_fuego", "pilar_tubo", "pilar_tubo_fuego", "subgrado_acero", "estabilidad_portico", "viga_puntual", "viga_momentos_apoyo", "analisis_nave"].includes(tipo)) {
     const x0 = 40, x1 = 400, yb = 170;
     const n = 14;
     for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n; s += flecha(x, yb - 55, x, yb - 6); }
@@ -1260,6 +1260,25 @@ function esquema(tipo, d) {
     }
     s += `<text class="dimtxt" x="${x0}" y="${yb + 132}">${esc(d.perfil)} · ${esc(d.acero)}</text>`;
     s += seccionI(d.perfil, 490, 160, 0.32);
+  } else if (tipo === "analisis_nave") {
+    let r, an; try { const pil = pt.seccionPRS(d.pHw, d.pB, d.pTw, d.pTf), din = pt.seccionPRS(d.dHw, d.dB, d.dTw, d.dTf); r = pt.analisisNave({ ...d, pilar: pil, dintel: din }); an = pt.analizar(r.elu, 8); } catch { r = null; }
+    if (r) {
+      const L = d.L * 1000, Ht = r.htot * 1000, sc = Math.min(360 / L, 170 / Ht), ox = 70, oy = 270, X = (x) => ox + x * sc, Y = (y) => oy - y * sc;
+      const Mmax = Math.max(...an.esf.map((e) => Math.max(Math.abs(e.Mi), Math.abs(e.Mj))), 1), km = 45 / Mmax;
+      an.md.elems.forEach((e, k) => {
+        const a = an.md.nodos[e.i], b = an.md.nodos[e.j], L2 = Math.hypot(b.x - a.x, b.y - a.y), nx = -(b.y - a.y) / L2, ny = (b.x - a.x) / L2, f = an.esf[k];
+        // dibujo por el lado traccionado: momento positivo (sagging) hacia abajo del dintel
+        const pa = [X(a.x) - nx * f.Mi * km, Y(a.y) + ny * f.Mi * km], pb = [X(b.x) - nx * f.Mj * km, Y(b.y) + ny * f.Mj * km];
+        s += `<path d="M${X(a.x)} ${Y(a.y)} L${pa[0]} ${pa[1]} L${pb[0]} ${pb[1]} L${X(b.x)} ${Y(b.y)} Z" fill="var(--accent)" opacity=".18" stroke="none"/><line x1="${pa[0]}" y1="${pa[1]}" x2="${pb[0]}" y2="${pb[1]}" stroke="var(--accent)" stroke-width="1.2"/>`;
+      });
+      for (const b of r.elu.barras) { const p1 = r.elu.nodos[b.i], p2 = r.elu.nodos[b.j]; s += `<line class="barra" x1="${X(p1.x)}" y1="${Y(p1.y)}" x2="${X(p2.x)}" y2="${Y(p2.y)}"/>`; }
+      s += apoyoArt(X(0), Y(0)) + apoyoArt(X(L), Y(0));
+      for (let k = 1; k < 10; k++) { const x = (L * k) / 10, y = x <= L / 2 ? d.hAlero * 1000 + x * Math.tan(d.alfa * Math.PI / 180) : d.hAlero * 1000 + (L - x) * Math.tan(d.alfa * Math.PI / 180); s += flecha(X(x), Y(y) - 34, X(x), Y(y) - 4); }
+      s += `<text class="cargatxt" x="${X(L / 2)}" y="${Y(Ht) - 42}" text-anchor="middle">q<tspan font-size="9" dy="3">Ed</tspan><tspan dy="-3"> = ${fmt(r.elu.qD, 2)} kN/m</tspan></text>`;
+      s += flecha(X(0) - 40, Y(0) + 26, X(0) - 6, Y(0) + 26) + `<text class="dimtxt" x="${X(0) - 44}" y="${Y(0) + 44}">H = ${fmt(Math.abs(r.H1), 1)} kN</text>`;
+      s += `<text class="dimtxt" x="${X(0) + 10}" y="${Y(d.hAlero * 1000) + 30}">M = ${fmt(r.Mrodilla, 0)} kNm</text>`;
+      s += `<text class="dimtxt" x="${X(L) - 6}" y="${oy + 44}" text-anchor="end">α<tspan font-size="8" dy="3">cr</tspan><tspan dy="-3"> = ${fmt(r.alfaCr, 2)} · flecha ${fmt(r.wGS, 0)} mm</tspan></text>`;
+    }
   } else if (tipo === "pilar_esquina_sea") {
     const x = 170, top = 50, bot = 280, qy = 1.5 * d.wy * d.by, qz = 1.5 * d.wz * d.bz;
     s += `<line class="barra" x1="${x}" y1="${top}" x2="${x}" y2="${bot}"/>` + apoyoArt(x, top, false);
