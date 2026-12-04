@@ -276,4 +276,22 @@ export const EJERCICIOS = [
     enunciado: "Pilar de 3,8 m de tubo cuadrado 300×10 de S355 relleno de hormigón C30/37 (f<sub>c</sub> = 29) con 8 Ø20 B500B estirados en frío. Un cálculo térmico por elementos finitos ha dado, a los 90 min, 953 °C en el tubo y las temperaturas de 8 capas cuadradas de hormigón de 17,5 mm. Obtén su resistencia en incendio y comprueba un axil de 1500 kN (el SX no da cargas).",
     datos: { tiempo: "90", b: 300, t: 10, Aa: 11500, Ia: 16026, acero: "S355", fc: 29, nBar: 8, phiBar: 20, fsy: 500, capaBar: "6", Lth: 3.8, NfiEd: 1500, tAcero: 953, th1: 124, th2: 134, th3: 164, th4: 221, th5: 303, th6: 415, th7: 577, th8: 814 },
   },
+  {
+    id: "pilar-shs", ref: "SX004 (variante con tubo)", tipo: "pilar_tubo", tema: "Perfiles tubulares",
+    titulo: "Pilar articulado de tubo SHS 300×10 en lugar de un HEB 300",
+    enunciado: "La misma columna del SX004: 8 m de altura, N<sub>Ed</sub> = 2000 kN, L<sub>cr,y</sub> = 8 m y L<sub>cr,z</sub> = 5,6 m, acero S235. El SX la resuelve con un HEB 300 (149 cm², N<sub>b,Rd</sub> = 2350 kN). Compruébala con un tubo SHS 300×10 acabado en caliente, que pesa un 23 % menos. Prueba después a marcarlo como conformado en frío.",
+    datos: { perfil: "SHS 300×10", conformado: false, acero: "S235", Lcr_y: 8, Lcr_z: 5.6, NEd: 2000, MyEd: 0, psi: 1 },
+  },
+  {
+    id: "pilar-shs-flexion", ref: "Propio", tipo: "pilar_tubo", tema: "Perfiles tubulares",
+    titulo: "Pilar de nave de tubo SHS 200×8 a flexocompresión",
+    enunciado: "Pilar de 5 m empotrado en la base y articulado en cabeza (L<sub>cr</sub> = 0,7·5 = 3,5 m en los dos ejes), de tubo SHS 200×8 S355 acabado en caliente. Recibe N<sub>Ed</sub> = 400 kN y un momento de 60 kNm en la base que se anula en cabeza (ψ = 0). Comprueba la interacción con el Anexo B.",
+    datos: { perfil: "SHS 200×8", conformado: false, acero: "S355", Lcr_y: 3.5, Lcr_z: 3.5, NEd: 400, MyEd: 60, psi: 0 },
+  },
+  {
+    id: "pilar-shs-fuego", ref: "Propio", tipo: "pilar_tubo_fuego", tema: "Perfiles tubulares",
+    titulo: "Pilar SHS 200×10 protegido con placas, R90",
+    enunciado: "Pilar de planta intermedia de 4 m (L<sub>fi</sub> = 0,7L) de tubo SHS 200×10 S355 con N<sub>Gk</sub> = 300 kN y N<sub>Qk</sub> = 200 kN (oficinas, ψ = 0,3). Se protege con placas de yeso de 20 mm (λ<sub>p</sub> = 0,2 W/mK, c<sub>p</sub> = 1700 J/kgK, ρ<sub>p</sub> = 945 kg/m³). Comprueba R90. Quita la protección y mira si llegaría a R30.",
+    datos: { perfil: "SHS 200×10", conformado: false, acero: "S355", L: 4, kL: "0.7", NGk: 300, NQk: 200, psi: 0.3, tiempo: "90", protegido: true, dp: 20, lp: 0.2, cp: 1700, rhop: 945 },
+  },
 ];

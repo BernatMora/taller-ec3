@@ -200,6 +200,7 @@ import { EJERCICIOS } from "./src/ejercicios.js";
 import { TIPOS, generarPasos, fmt } from "./src/pasos.js";
 import * as cf from "./src/conformado.js";
 import * as fg from "./src/fuego.js";
+import * as tb from "./src/tubos.js";
 
 const ACEROS = ["S235", "S275", "S355", "S460"];
 const PERFILES = listaPerfiles();
@@ -560,6 +561,15 @@ function graficoFuego({ curva, hist, tMax, tRef, ta, gas = "gas (ISO 834)", acer
   return s;
 }
 
+function seccionTubo(p, cx, cy, S, prot = 0) {
+  const sc = S / Math.max(p.h, p.b), H = p.h * sc, B = p.b * sc, t = Math.max(p.t * sc, 2), ro = p.ro * sc, ri = Math.max(p.ri * sc, 0.5);
+  const rr = (x, y, w, h, r) => `M${x + r} ${y} h${w - 2 * r} a${r} ${r} 0 0 1 ${r} ${r} v${h - 2 * r} a${r} ${r} 0 0 1 ${-r} ${r} h${-(w - 2 * r)} a${r} ${r} 0 0 1 ${-r} ${-r} v${-(h - 2 * r)} a${r} ${r} 0 0 1 ${r} ${-r} Z`;
+  let s = prot ? `<path fill-rule="evenodd" d="M${cx - B / 2 - prot} ${cy - H / 2 - prot} h${B + 2 * prot} v${H + 2 * prot} h${-(B + 2 * prot)} Z M${cx - B / 2} ${cy - H / 2} h${B} v${H} h${-B} Z" fill="#e9d8a6" stroke="#b08900" stroke-width=".8"/>` : "";
+  s += `<path class="seccion" fill-rule="evenodd" d="${rr(cx - B / 2, cy - H / 2, B, H, ro)} ${rr(cx - B / 2 + t, cy - H / 2 + t, B - 2 * t, H - 2 * t, ri)}"/>`;
+  s += `<path class="dim" d="M${cx - B / 2 - 14} ${cy} H${cx + B / 2 + 14} M${cx} ${cy - H / 2 - 14} V${cy + H / 2 + 14}" stroke-dasharray="4 3"/><text class="dimtxt" x="${cx + B / 2 + 16}" y="${cy + 4}">y</text><text class="dimtxt" x="${cx + 4}" y="${cy - H / 2 - 16}">z</text>`;
+  return s;
+}
+
 function esquema(tipo, d) {
   const W = 560, H = 330;
   let s = "";
@@ -667,7 +677,7 @@ function esquema(tipo, d) {
     s += cota(xR + 70, yC, xR + 70, yb, `h = ${fmt(d.h, 2)} m`);
     s += `<text class="dimtxt" x="${xL + 12}" y="${yA + 20}">α = ${fmt(d.alfa, 1)}°</text>`;
     s += `<text class="dimtxt" x="${xC}" y="20" text-anchor="middle">Cargas de viento por pórtico [kN/m], s = ${fmt(d.s, 2)} m, c<tspan font-size="9" dy="3">pi</tspan><tspan dy="-3"> = ${fmt(d.cpi, 1)}</tspan></text>`;
-  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta", "viga_fuego", "pilar_fuego", "curva_parametrica", "viga_fuego_vuelco", "viga_cajon_fuego", "losa_mixta_fuego", "viga_embebida_fuego", "pilar_embebido_fuego", "tubo_relleno_fuego"].includes(tipo)) {
+  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta", "viga_fuego", "pilar_fuego", "curva_parametrica", "viga_fuego_vuelco", "viga_cajon_fuego", "losa_mixta_fuego", "viga_embebida_fuego", "pilar_embebido_fuego", "tubo_relleno_fuego", "pilar_tubo", "pilar_tubo_fuego"].includes(tipo)) {
     const x0 = 40, x1 = 400, yb = 170;
     const n = 14;
     for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n; s += flecha(x, yb - 55, x, yb - 6); }
@@ -1176,6 +1186,32 @@ function esquema(tipo, d) {
     caps.forEach((th, i) => { const y = 56 + i * 19; s += `<rect x="${tx}" y="${y}" width="16" height="14" fill="${col(th)}"/><text class="dimtxt" x="${tx + 22}" y="${y + 11}">capa ${i + 1}${i === 0 ? " (centro)" : ""}: ${fmt(th, 0)}${i + 1 === cb ? " · barras" : ""}</text>`; });
     const y0 = 56 + 8 * 19; s += `<rect x="${tx}" y="${y0}" width="16" height="14" fill="${col(d.tAcero)}" stroke="#c92a2a"/><text class="dimtxt" x="${tx + 22}" y="${y0 + 11}">tubo: ${fmt(d.tAcero, 0)}</text>`;
     if (r && isFinite(r.NfiRd)) s += `<text class="cargatxt" x="${tx}" y="${y0 + 40}">N<tspan font-size="9" dy="3">fi,Rd</tspan><tspan dy="-3"> = ${fmt(r.NfiRd, 0)} kN · R${d.tiempo}</tspan></text><text class="dimtxt" x="${tx}" y="${y0 + 60}">l<tspan font-size="8" dy="3">θ</tspan><tspan dy="-3"> = ${fmt(d.Lth, 2)} m · N</tspan><tspan font-size="8" dy="3">fi,Ed</tspan><tspan dy="-3"> = ${fmt(d.NfiEd, 0)} kN</tspan></text>`;
+  } else if (tipo === "pilar_tubo") {
+    let p; try { p = tb.perfilTubo(d.perfil, { conformado: !!d.conformado }); } catch { p = null; }
+    const x = 150, top = 50, bot = 280;
+    s += flecha(x, 10, x, top - 4) + `<text class="cargatxt" x="${x + 10}" y="24">N<tspan font-size="9" dy="3">Ed</tspan><tspan dy="-3"> = ${fmt(d.NEd, 0)} kN</tspan></text>`;
+    s += `<line class="barra" x1="${x}" y1="${top}" x2="${x}" y2="${bot}"/>` + apoyoArt(x, bot) + `<g class="apoyo"><circle cx="${x}" cy="${top}" r="4"/></g>`;
+    s += cota(x - 50, top, x - 50, bot, `L<tspan font-size="8" dy="3">cr,y</tspan><tspan dy="-3"> = ${fmt(d.Lcr_y, 2)} m</tspan>`);
+    if (d.MyEd > 0) {
+      const M1 = 50, M2 = M1 * (d.psi ?? 1);
+      s += `<path d="M${x} ${bot} L${x + M1} ${bot} L${x + M2} ${top} L${x} ${top}" fill="var(--accent)" opacity=".18" stroke="var(--accent)"/>`;
+      s += `<text class="cargatxt" x="${x + M1 + 6}" y="${bot - 4}">M<tspan font-size="9" dy="3">y,Ed</tspan><tspan dy="-3"> = ${fmt(d.MyEd, 0)} kNm</tspan></text><text class="dimtxt" x="${x + Math.abs(M2) + 6}" y="${top + 12}">ψ = ${fmt(d.psi ?? 1, 2)}</text>`;
+    }
+    if (p) {
+      s += seccionTubo(p, 420, 140, 130);
+      s += `<text class="dimtxt" x="420" y="240" text-anchor="middle">${esc(p.nombre)} · ${esc(d.acero)}</text><text class="dimtxt" x="420" y="258" text-anchor="middle">${p.conformado ? "conformado en frío · curva c" : "en caliente · curva " + tb.curvaTubo(p, d.acero)}</text>`;
+      s += `<text class="dimtxt" x="420" y="276" text-anchor="middle">A = ${fmt(p.A / 100, 1)} cm² · ${fmt(p.masa, 1)} kg/m</text>`;
+    }
+  } else if (tipo === "pilar_tubo_fuego") {
+    let p, r; try { p = tb.perfilTubo(d.perfil, { conformado: !!d.conformado }); r = tb.pilarTuboFuego(p, { ...d, fy: 355, kL: Number(d.kL), tiempo: Math.max(Number(d.tiempo), 1) }); } catch { r = null; }
+    if (r && isFinite(r.ta)) {
+      const t = Number(d.tiempo), tMax = Math.max(15, Math.ceil(t / 15) * 15 + 15);
+      const full = d.protegido ? fg.aceroProtegido({ ApV: r.AmV, dp: d.dp / 1000, lp: d.lp, cp: d.cp, rhop: d.rhop, tFin: tMax, dt: 30 }) : fg.aceroSinProteger({ AmV: r.AmV, tFin: tMax });
+      s += graficoFuego({ curva: fg.ISO, hist: full.hist, tMax, tRef: t, ta: r.ta, acero: `acero ${Math.round(r.ta)} °C a R${t}` });
+      s += seccionTubo(p, 465, 110, 100, d.protegido ? Math.max(4, d.dp * 0.5) : 0);
+      s += `<text class="dimtxt" x="465" y="196" text-anchor="middle">${esc(p.nombre)}${d.protegido ? ` + ${fmt(d.dp, 0)} mm` : ""}</text><text class="dimtxt" x="465" y="214" text-anchor="middle">A<tspan font-size="8" dy="3">${d.protegido ? "p" : "m"}</tspan><tspan dy="-3">/V = ${fmt(r.AmV, 0)} m⁻¹ · k</tspan><tspan font-size="8" dy="3">sh</tspan><tspan dy="-3"> = 1</tspan></text>`;
+      s += `<text class="cargatxt" x="465" y="244" text-anchor="middle">N<tspan font-size="9" dy="3">b,fi,Rd</tspan><tspan dy="-3"> = ${fmt(r.NbfiRd, 0)} kN</tspan></text><text class="dimtxt" x="465" y="262" text-anchor="middle">N<tspan font-size="8" dy="3">fi,Ed</tspan><tspan dy="-3"> = ${fmt(r.NfiEd, 0)} kN</tspan></text>`;
+    }
   } else if (tipo === "pilar_esquina_sea") {
     const x = 170, top = 50, bot = 280, qy = 1.5 * d.wy * d.by, qz = 1.5 * d.wz * d.bz;
     s += `<line class="barra" x1="${x}" y1="${top}" x2="${x}" y2="${bot}"/>` + apoyoArt(x, top, false);

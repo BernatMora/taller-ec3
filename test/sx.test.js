@@ -644,3 +644,19 @@ test("Fuego: SX040 tubo relleno (Anexo H)", async () => {
   cerca(r.capas[0].fc, 28.7, 0.005); cerca(r.capas[7].fc, 4.07, 0.005); cerca(r.capas[3].ecu, 0.0058, 0.01);
   cerca(r.ini.Ncr, 3148, 0.005); cerca(r.ini.Npl, 335, 0.005); cerca(r.NfiRd, 1675, 0.03);
 });
+
+test("Tubos SHS/RHS: propiedades de catálogo y pilar SX004 con tubo", async () => {
+  const T = await import("../src/tubos.js"), E = await import("../src/ec3.js");
+  // EN 10210-2 (catálogo): SHS 200×10 A 74,9 cm², I 4470 cm⁴, Wel 447, Wpl 531 cm³ ; SHS 100×5: 18,7 / 279 / 55,9 / 66,4
+  let p = T.perfilTubo("SHS 200×10"); cerca(p.A, 7490, 0.002); cerca(p.Iy, 4470e4, 0.002); cerca(p.Wely, 447e3, 0.002); cerca(p.Wply, 531e3, 0.002);
+  p = T.perfilTubo("SHS 100x5"); cerca(p.A, 1870, 0.003); cerca(p.Iy, 279e4, 0.003); cerca(p.Wply, 66.4e3, 0.003);
+  // SX040: SHS 300×10 con A = 11500 mm² e I = 16026 cm⁴
+  p = T.perfilTubo("SHS 300×10"); cerca(p.A, 11500, 0.002); cerca(p.Iy, 16026e4, 0.001);
+  // EN 10219-2 conformado en frío: SHS 200×10 A 72,6 cm², I 4251 cm⁴
+  const pc = T.perfilTubo("SHS 200×10", { conformado: true }); cerca(pc.A, 7257, 0.003); cerca(pc.Iy, 4251e4, 0.003);
+  // RHS 200×100×8: Iy 2234, Iz 739 cm⁴
+  const pr = T.perfilTubo("RHS 200×100×8"); cerca(pr.Iy, 2234e4, 0.003); cerca(pr.Iz, 739e4, 0.003);
+  // Pilar del SX004 con SHS 300×10, curva a: a mano λ = 0,721, χ = 0,837, Nb = 2262 kN
+  const r = T.pilarTubo(p, E.acero("S235", 10), { Lcr_y: 8000, Lcr_z: 5600, NEd: 2000 });
+  cerca(r.y.lam, 0.721, 0.002); cerca(r.chi, 0.837, 0.002); cerca(r.NbRd, 2262, 0.002);
+});

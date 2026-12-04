@@ -2003,6 +2003,7 @@ TIPOS.losa_mixta = {
 };
 
 // ---------- Fuego (EN 1993-1-2) ----------
+import * as tb from "./tubos.js";
 import * as fg from "./fuego.js";
 const CAMPOS_FUEGO = [
   { k: "curva", t: "lista", n: "Curva de fuego", op: ["ISO 834", "parametrica"] },
@@ -2389,6 +2390,107 @@ TIPOS.tubo_relleno_fuego = {
       num({ titulo: "Resistencia a pandeo en incendio", simbolo: "N<sub>fi,Rd</sub>", unidad: "kN", valor: r.NfiRd, dec: 0, tol: 0.03,
         formula: "Se aumenta ε hasta que N<sub>fi,cr</sub> = N<sub>fi,pl,Rd</sub> ; ese valor es N<sub>fi,Rd</sub>", sustitucion: `ε = ${fmt(r.sol.eps * 1000, 3)}‰ → N<sub>fi,Rd</sub> = ${fmt(r.NfiRd, 0)} kN ; N<sub>fi,Ed</sub> = ${fmt(d.NfiEd, 0)} → ${ok(r.okApl && d.NfiEd <= r.NfiRd)}`, ref: "EN 1994-1-2 H.3",
         nota: "El SX040 tabula a mano y da 1675 kN. Aquí se busca el cruce exacto; la ficha admite un 3 % de diferencia." }),
+    ];
+  },
+};
+
+// ---------- Perfiles tubulares SHS/RHS ----------
+const CAMPO_TUBO = [
+  { k: "perfil", t: "lista", n: "Tubo (h×b×t en mm)", op: tb.listaTubos() },
+  { k: "conformado", t: "bool", n: "Conformado en frío (EN 10219) en lugar de acabado en caliente (EN 10210)" },
+];
+const pasoClaseTubo = (c, p, modo, fi = false) => opc({ titulo: `Clase del tubo${fi ? " en incendio" : ""}`, simbolo: "Clase", valor: c.clase, opciones: [1, 2, 3, 4],
+  formula: `c = lado − 3t ; ${fi ? "ε<sub>fi</sub> = 0,85√(235/f<sub>y</sub>)" : "ε = √(235/f<sub>y</sub>)"} ; compresión c/t ≤ 33ε / 38ε / 42ε${modo === "flexion" ? " ; lados que flectan c/t ≤ 72ε / 83ε / 124ε" : ""}`,
+  sustitucion: `${fi ? "ε<sub>fi</sub>" : "ε"} = ${fmt(c.eps, 3)} ; c/t = ${fmt(c.rb, 1)}${p.h !== p.b ? ` y ${fmt(c.rh, 1)}` : ""} frente a 33ε = ${fmt(c.limC[0], 1)}${modo === "flexion" ? ` (72ε = ${fmt(c.limF[0], 1)})` : ""}`,
+  ref: "EN 1993-1-1 Tabla 5.2", nota: c.clase === 4 ? "Clase 4: haría falta la sección eficaz (EN 1993-1-5), fuera del alcance de esta ficha." : "En tubos la parte plana se toma como lado menos 3t (descuenta los acuerdos)." });
+const pasoPropTubo = (p) => info({ titulo: "Propiedades del tubo", simbolo: "A", unidad: "cm²", valor: p.A / 100, dec: 2,
+  formula: `Esquinas redondeadas: r<sub>o</sub> = ${p.conformado ? "2 a 3t, r<sub>i</sub> = 1 a 2t (EN 10219)" : "1,5t, r<sub>i</sub> = t (EN 10210)"}`,
+  sustitucion: `A = ${fmt(p.A / 100, 2)} cm² ; I<sub>y</sub> = ${fmt(p.Iy / 1e4, 0)} ; I<sub>z</sub> = ${fmt(p.Iz / 1e4, 0)} cm⁴ ; W<sub>pl,y</sub> = ${fmt(p.Wply / 1e3, 1)} cm³ ; i<sub>y</sub> = ${fmt(p.iy / 10, 2)} ; i<sub>z</sub> = ${fmt(p.iz / 10, 2)} cm ; ${fmt(p.masa, 1)} kg/m`,
+  ref: p.conformado ? "EN 10219-2" : "EN 10210-2" });
+
+TIPOS.pilar_tubo = {
+  nombre: "Pilar de tubo SHS/RHS a compresión y flexión",
+  norma: "EN 1993-1-1 §6.3.1 y §6.3.3 (Anexo B) · γ<sub>M1</sub> = 1,0",
+  campos: [
+    ...CAMPO_TUBO, { k: "acero", t: "acero", n: "Acero" },
+    { k: "Lcr_y", t: "num", n: "Longitud de pandeo eje y", u: "m" }, { k: "Lcr_z", t: "num", n: "Longitud de pandeo eje z", u: "m" },
+    { k: "NEd", t: "num", n: "Axil de cálculo NEd", u: "kN" }, { k: "MyEd", t: "num", n: "Momento máximo My,Ed (0 si solo hay axil)", u: "kNm" },
+    { k: "psi", t: "num", n: "ψ = M en un extremo / M en el otro (de −1 a 1)", u: "" },
+  ],
+  pasos(d) {
+    const p = tb.perfilTubo(d.perfil, { conformado: !!d.conformado }), m = ec3.acero(d.acero, p.t);
+    const r = tb.pilarTubo(p, m, { Lcr_y: d.Lcr_y * 1000, Lcr_z: d.Lcr_z * 1000, NEd: d.NEd, MyEd: d.MyEd || 0, psi: d.psi ?? 1 });
+    const flex = (d.MyEd || 0) > 0, ok = (x) => (x ? "CUMPLE" : "NO CUMPLE");
+    const ejes = [["y", r.y, p.Iy, d.Lcr_y], ["z", r.z, p.Iz, d.Lcr_z]].filter(([e], i) => i === 0 || p.h !== p.b || d.Lcr_z !== d.Lcr_y);
+    const pasos = [
+      pasoPropTubo(p),
+      pasoClaseTubo(r.cl, p, flex ? "flexion" : "compresion"),
+      num({ titulo: "Resistencia de la sección a compresión", simbolo: "N<sub>c,Rd</sub>", unidad: "kN", valor: r.NRk, dec: 0,
+        formula: "N<sub>c,Rd</sub> = A·f<sub>y</sub>/γ<sub>M0</sub>", sustitucion: `${fmt(p.A, 0)}·${m.fy} = ${fmt(r.NRk, 0)} kN`, ref: "EN 1993-1-1 §6.2.4" }),
+      opc({ titulo: "Curva de pandeo", simbolo: "curva", valor: r.curva, opciones: ["a0", "a", "b", "c"],
+        formula: "Tubos acabados en caliente: a (a0 en S460) ; conformados en frío: c", sustitucion: `${p.conformado ? "conformado en frío" : "acabado en caliente"}, ${m.grado} → curva ${r.curva}, α = ${r.alfa}`, ref: "EN 1993-1-1 Tabla 6.2",
+        nota: "La misma geometría pandea peor si es conformada en frío: las tensiones residuales del plegado bajan la curva de a a c." }),
+      ...ejes.map(([e, x, I, L]) => num({ titulo: `Esbeltez reducida, eje ${e}`, simbolo: `λ̄<sub>${e}</sub>`, unidad: "", valor: x.lam, dec: 3,
+        formula: `N<sub>cr,${e}</sub> = π²EI<sub>${e}</sub>/L<sub>cr,${e}</sub>² ; λ̄ = √(Af<sub>y</sub>/N<sub>cr</sub>)`, sustitucion: `N<sub>cr,${e}</sub> = π²·210000·${fmt(I / 1e4, 0)}·10⁴/${fmt(L * 1000, 0)}² = ${fmt(x.Ncr, 0)} kN → λ̄<sub>${e}</sub> = ${fmt(x.lam, 3)}`, ref: "EN 1993-1-1 §6.3.1.2" })),
+      ...ejes.map(([e, x]) => num({ titulo: `Coeficiente de reducción, eje ${e}`, simbolo: `χ<sub>${e}</sub>`, unidad: "", valor: x.chi, dec: 3,
+        formula: "φ = 0,5[1 + α(λ̄ − 0,2) + λ̄²] ; χ = 1/(φ + √(φ² − λ̄²))", sustitucion: `φ = ${fmt(x.phi, 3)} → χ<sub>${e}</sub> = ${fmt(x.chi, 3)}`, ref: "EN 1993-1-1 §6.3.1.2" })),
+      num({ titulo: "Resistencia a pandeo", simbolo: "N<sub>b,Rd</sub>", unidad: "kN", valor: r.NbRd, dec: 0,
+        formula: "N<sub>b,Rd</sub> = χ<sub>mín</sub>·A·f<sub>y</sub>/γ<sub>M1</sub>", sustitucion: `${fmt(r.chi, 3)}·${fmt(r.NRk, 0)} = ${fmt(r.NbRd, 0)} kN ; N<sub>Ed</sub> = ${fmt(d.NEd, 0)} → ${flex ? `aprovechamiento ${fmt(d.NEd / r.NbRd * 100, 0)} % (falta el momento)` : ok(d.NEd <= r.NbRd)}`, ref: "EN 1993-1-1 §6.3.1.1" }),
+    ];
+    if (flex) pasos.push(
+      num({ titulo: "Momento resistente", simbolo: "M<sub>y,Rk</sub>", unidad: "kNm", valor: r.MyRk, dec: 1,
+        formula: `M<sub>y,Rk</sub> = W<sub>${r.cl.clase <= 2 ? "pl" : "el"},y</sub>·f<sub>y</sub> ; χ<sub>LT</sub> = 1 (un tubo cerrado no vuelca)`, sustitucion: `${fmt(r.W / 1e3, 1)}·10³·${m.fy} = ${fmt(r.MyRk, 1)} kNm`, ref: "EN 1993-1-1 §6.2.5 y §6.3.2" }),
+      num({ titulo: "Coeficiente de interacción", simbolo: "k<sub>yy</sub>", unidad: "", valor: r.kyy, dec: 3,
+        formula: r.cl.clase <= 2 ? "C<sub>my</sub> = 0,6 + 0,4ψ ≥ 0,4 ; k<sub>yy</sub> = C<sub>my</sub>[1 + (λ̄<sub>y</sub> − 0,2)n<sub>y</sub>] ≤ C<sub>my</sub>(1 + 0,8n<sub>y</sub>) ; n<sub>y</sub> = N<sub>Ed</sub>/(χ<sub>y</sub>N<sub>Rk</sub>)" : "C<sub>my</sub> = 0,6 + 0,4ψ ≥ 0,4 ; k<sub>yy</sub> = C<sub>my</sub>(1 + 0,6λ̄<sub>y</sub>n<sub>y</sub>) ≤ C<sub>my</sub>(1 + 0,6n<sub>y</sub>)",
+        sustitucion: `C<sub>my</sub> = ${fmt(r.Cmy, 2)} ; n<sub>y</sub> = ${fmt(d.NEd, 0)}/(${fmt(r.y.chi, 3)}·${fmt(r.NRk, 0)}) = ${fmt(d.NEd / (r.y.chi * r.NRk), 3)} → k<sub>yy</sub> = ${fmt(r.kyy, 3)} ; k<sub>zy</sub> = ${r.cl.clase <= 2 ? "0,6" : "0,8"}k<sub>yy</sub> = ${fmt(r.kzy, 3)}`, ref: "EN 1993-1-1 Anexo B, Tablas B.1 y B.3" }),
+      num({ titulo: "Interacción, ecuación 6.61", simbolo: "η<sub>y</sub>", unidad: "", valor: r.ec661, dec: 3,
+        formula: "N<sub>Ed</sub>/(χ<sub>y</sub>N<sub>Rk</sub>) + k<sub>yy</sub>M<sub>y,Ed</sub>/M<sub>y,Rk</sub> ≤ 1", sustitucion: `${fmt(d.NEd / (r.y.chi * r.NRk), 3)} + ${fmt(r.kyy, 3)}·${fmt(d.MyEd, 1)}/${fmt(r.MyRk, 1)} = ${fmt(r.ec661, 3)} → ${ok(r.ec661 <= 1)}`, ref: "EN 1993-1-1 §6.3.3 (6.61)" }),
+      num({ titulo: "Interacción, ecuación 6.62", simbolo: "η<sub>z</sub>", unidad: "", valor: r.ec662, dec: 3,
+        formula: "N<sub>Ed</sub>/(χ<sub>z</sub>N<sub>Rk</sub>) + k<sub>zy</sub>M<sub>y,Ed</sub>/M<sub>y,Rk</sub> ≤ 1", sustitucion: `${fmt(d.NEd / (r.z.chi * r.NRk), 3)} + ${fmt(r.kzy, 3)}·${fmt(d.MyEd, 1)}/${fmt(r.MyRk, 1)} = ${fmt(r.ec662, 3)} → ${ok(r.ec662 <= 1)}`, ref: "EN 1993-1-1 §6.3.3 (6.62)" }),
+    );
+    return pasos;
+  },
+};
+
+TIPOS.pilar_tubo_fuego = {
+  nombre: "Pilar de tubo SHS/RHS en situación de incendio (EN 1993-1-2)",
+  norma: "EN 1993-1-2 · curva ISO 834 · γ<sub>M,fi</sub> = 1,0",
+  campos: [
+    ...CAMPO_TUBO, { k: "acero", t: "acero", n: "Acero" },
+    { k: "L", t: "num", n: "Altura de la planta", u: "m" },
+    { k: "kL", t: "lista", n: "Lfi/L (0,5 planta intermedia, 0,7 última, 1 sin continuidad)", op: ["0.5", "0.7", "1"] },
+    { k: "NGk", t: "num", n: "Axil permanente NGk", u: "kN" }, { k: "NQk", t: "num", n: "Axil variable NQk", u: "kN" },
+    { k: "psi", t: "num", n: "ψ de la variable en incendio", u: "" },
+    { k: "tiempo", t: "lista", n: "Resistencia exigida", op: ["15", "30", "60", "90", "120"] },
+    { k: "protegido", t: "bool", n: "Con protección (placas o mortero)" },
+    { k: "dp", t: "num", n: "Espesor de la protección", u: "mm" }, { k: "lp", t: "num", n: "Conductividad λp", u: "W/mK" },
+    { k: "cp", t: "num", n: "Calor específico cp", u: "J/kgK" }, { k: "rhop", t: "num", n: "Densidad ρp", u: "kg/m³" },
+  ],
+  pasos(d0) {
+    const d = { ...d0, kL: Number(d0.kL), tiempo: Number(d0.tiempo) }, p = tb.perfilTubo(d.perfil, { conformado: !!d.conformado }), m = ec3.acero(d.acero, p.t);
+    const r = tb.pilarTuboFuego(p, { ...d, fy: m.fy }), ok = (x) => (x ? "CUMPLE" : "NO CUMPLE"), prot = !!d.protegido;
+    const pT = num({ titulo: `Temperatura del acero a los ${d.tiempo} min`, simbolo: "θ<sub>a</sub>", unidad: "°C", valor: r.ta, dec: 0, tol: 0.01,
+      formula: prot ? "Δθ<sub>a</sub> = λ<sub>p</sub>(A<sub>p</sub>/V)/(d<sub>p</sub>c<sub>a</sub>ρ<sub>a</sub>)·(θ<sub>g</sub> − θ<sub>a</sub>)/(1 + φ/3)·Δt − (e<sup>φ/10</sup> − 1)Δθ<sub>g</sub>" : "Δθ<sub>a</sub> = k<sub>sh</sub>(A<sub>m</sub>/V)/(c<sub>a</sub>ρ<sub>a</sub>)·ḣ<sub>net</sub>·Δt",
+      sustitucion: `Paso a paso con Δt = ${prot ? 30 : 5} s → gas ${fmt(r.tg, 0)} °C, acero ${fmt(r.ta, 0)} °C`, ref: prot ? "EN 1993-1-2 §4.2.5.2" : "EN 1993-1-2 §4.2.5.1",
+      nota: "Este paso es un cálculo iterativo: en el modo Aprender se da como dato para seguir." });
+    pT.tipo = "info";
+    return [
+      pasoPropTubo(p),
+      num({ titulo: "Axil de cálculo en incendio", simbolo: "N<sub>fi,Ed</sub>", unidad: "kN", valor: r.NfiEd, dec: 1,
+        formula: "η<sub>fi</sub> = (G + ψQ)/(1,35G + 1,5Q) ; N<sub>fi,Ed</sub> = η<sub>fi</sub>·N<sub>Ed</sub>", sustitucion: `η<sub>fi</sub> = ${fmt(r.eta, 3)} ; N<sub>Ed</sub> = ${fmt(r.NEd, 1)} → ${fmt(r.NfiEd, 1)} kN`, ref: "EN 1993-1-2 §2.4.2" }),
+      num({ titulo: "Factor de sección", simbolo: prot ? "A<sub>p</sub>/V" : "A<sub>m</sub>/V", unidad: "m⁻¹", valor: r.AmV, dec: 0,
+        formula: "perímetro exterior / área ≈ 1/t ; en un tubo k<sub>sh</sub> = 1 (no hay efecto sombra)", sustitucion: `${fmt(p.Pext, 0)} mm / ${fmt(p.A, 0)} mm² = ${fmt(r.AmV, 0)} m⁻¹ (1/t = ${fmt(1000 / p.t, 0)})`, ref: "EN 1993-1-2 §4.2.5.1",
+        nota: "El factor de un tubo depende casi solo del espesor: un SHS 400×10 se calienta igual de rápido que un SHS 100×10." }),
+      pT,
+      num({ titulo: "Reducción de f<sub>y</sub> y de E", simbolo: "k<sub>y,θ</sub>", unidad: "", valor: r.ky, dec: 3,
+        formula: "Tabla 3.1", sustitucion: `θ<sub>a</sub> = ${fmt(r.ta, 0)} °C → k<sub>y,θ</sub> = ${fmt(r.ky, 3)} ; k<sub>E,θ</sub> = ${fmt(r.kE, 3)}`, ref: "EN 1993-1-2 Tabla 3.1" }),
+      pasoClaseTubo(r.cl, p, "compresion", true),
+      num({ titulo: "Esbeltez reducida en incendio", simbolo: "λ̄<sub>θ</sub>", unidad: "", valor: r.lamT, dec: 3,
+        formula: "L<sub>fi</sub> = k·L ; λ̄ = √(Af<sub>y</sub>/N<sub>cr</sub>) ; λ̄<sub>θ</sub> = λ̄·√(k<sub>y,θ</sub>/k<sub>E,θ</sub>)", sustitucion: `L<sub>fi</sub> = ${fmt(r.Lfi, 2)} m → N<sub>cr</sub> = ${fmt(r.Ncr, 0)} kN → λ̄ = ${fmt(r.lam, 3)} → λ̄<sub>θ</sub> = ${fmt(r.lamT, 3)}`, ref: "EN 1993-1-2 §4.2.3.2" }),
+      num({ titulo: "Coeficiente de pandeo en incendio", simbolo: "χ<sub>fi</sub>", unidad: "", valor: r.chi, dec: 3,
+        formula: "α = 0,65√(235/f<sub>y</sub>) ; φ = 0,5(1 + αλ̄<sub>θ</sub> + λ̄<sub>θ</sub>²) ; χ = 1/(φ + √(φ² − λ̄<sub>θ</sub>²))", sustitucion: `α = ${fmt(r.alfa, 3)} ; φ = ${fmt(r.phi, 3)} → χ<sub>fi</sub> = ${fmt(r.chi, 3)}`, ref: "EN 1993-1-2 §4.2.3.2", nota: "En incendio todas las secciones usan la misma curva, sea el tubo en caliente o en frío." }),
+      num({ titulo: "Resistencia a pandeo en incendio", simbolo: "N<sub>b,fi,Rd</sub>", unidad: "kN", valor: r.NbfiRd, dec: 1,
+        formula: "N<sub>b,fi,Rd</sub> = χ<sub>fi</sub>·A·k<sub>y,θ</sub>·f<sub>y</sub>/γ<sub>M,fi</sub>", sustitucion: `${fmt(r.chi, 3)}·${fmt(p.A, 0)}·${fmt(r.ky, 3)}·${m.fy} = ${fmt(r.NbfiRd, 1)} ; N<sub>fi,Ed</sub> = ${fmt(r.NfiEd, 1)} → ${ok(r.NfiEd <= r.NbfiRd)}`, ref: "EN 1993-1-2 §4.2.3.2" }),
     ];
   },
 };
