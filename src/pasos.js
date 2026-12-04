@@ -2830,3 +2830,40 @@ TIPOS.atado_robustez = {
     return pasos;
   },
 };
+
+TIPOS.celosia_pilar = {
+  nombre: "Apoyo de una celosía sobre el ala de un pilar con chapa frontal (cortante, SN014)",
+  norma: "EN 1993-1-8 Tabla 3.4 · SN014 · γ<sub>M2</sub> = 1,25",
+  campos: [
+    { k: "pilar", t: "perfil", n: "Pilar" }, { k: "aceroPilar", t: "acero", n: "Acero del pilar" },
+    { k: "hU", t: "num", n: "Cordón: canto de cada U", u: "mm" }, { k: "twU", t: "num", n: "Cordón: espesor del alma de la U", u: "mm" }, { k: "nU", t: "num", n: "Número de perfiles U del cordón", u: "" },
+    { k: "acero", t: "acero", n: "Acero del cordón y de la chapa" },
+    { k: "hp", t: "num", n: "Chapa: altura", u: "mm" }, { k: "bp", t: "num", n: "Chapa: ancho", u: "mm" }, { k: "tp", t: "num", n: "Chapa: espesor", u: "mm" },
+    { k: "tornillo", t: "lista", n: "Tornillos", op: ["M16", "M20", "M22", "M24"] }, { k: "grado", t: "lista", n: "Clase", op: ["8.8", "10.9"] },
+    { k: "n1", t: "num", n: "Filas horizontales", u: "" }, { k: "n2", t: "num", n: "Columnas verticales", u: "" },
+    { k: "e1", t: "num", n: "e1", u: "mm" }, { k: "p1", t: "num", n: "p1", u: "mm" }, { k: "e2", t: "num", n: "e2 (chapa)", u: "mm" }, { k: "e2c", t: "num", n: "e2 (ala del pilar)", u: "mm" }, { k: "p3", t: "num", n: "p3", u: "mm" },
+    { k: "a", t: "num", n: "Garganta de la soldadura", u: "mm" }, { k: "VEd", t: "num", n: "Cortante de cálculo", u: "kN" },
+  ],
+  pasos(d) {
+    const c = perfil(d.pilar), mc = ec3.acero(d.aceroPilar, c.tf), m = ec3.acero(d.acero, d.tp), t = un.tornillo(d.tornillo, d.grado), nU = Math.max(1, Math.round(d.nU));
+    const r = un.chapaFrontalArticulada({ tw: d.twU }, { hp: d.hp, bp: d.bp, tp: d.tp, fy: m.fy, fu: m.fu }, t, { n1: d.n1, n2: d.n2, e1: d.e1, p1: d.p1, e2: d.e2, e2c: d.e2c, p3: d.p3, a: d.a },
+      { acero_viga: d.acero, fyv: m.fy, fyc: mc.fy, tfc: c.tf, nAlmas: nU, hAlma: Math.min(d.hU, d.hp) });
+    const ok = (x) => (x ? "CUMPLE" : "NO CUMPLE"), coef = un.COEF_SOLDADURA[d.acero] ?? 0.38;
+    return [
+      num({ titulo: "Ductilidad de la chapa", simbolo: "d/2,8·√(f<sub>ub</sub>/f<sub>y,p</sub>)", unidad: "mm", valor: r.ductil, dec: 2,
+        formula: "t<sub>p</sub> ≤ (d/2,8)√(f<sub>ub</sub>/f<sub>y,p</sub>) o t<sub>f,c</sub> ≤ (d/2,8)√(f<sub>ub</sub>/f<sub>y,c</sub>)", sustitucion: `(${t.d}/2,8)·√(${t.fub}/${m.fy}) = ${fmt(r.ductil, 2)} mm ; t<sub>p</sub> = ${d.tp} mm → ${ok(r.ductilOK)}`, ref: "SN014 §1",
+        nota: "La chapa debe ser lo bastante fina para deformarse antes de que rompan los tornillos: así la unión gira como una articulación." }),
+      num({ titulo: "Garganta mínima de la soldadura", simbolo: "a<sub>mín</sub>", unidad: "mm", valor: r.amin, dec: 2,
+        formula: `a ≥ ${fmt(coef, 2)}·t<sub>w</sub> (${d.acero})`, sustitucion: `${fmt(coef, 2)}·${fmt(d.twU, 1)} = ${fmt(r.amin, 2)} mm ; a = ${d.a} mm → ${ok(d.a >= r.amin)}`, ref: "SN014 §11" }),
+      num({ titulo: "Tornillos a cortante", simbolo: "V<sub>Rd,1</sub>", unidad: "kN", valor: r.VRd1, dec: 0, tol: 0.01,
+        formula: "V<sub>Rd,1</sub> = 0,8·n·F<sub>v,Rd</sub> (el 0,8 cubre la tracción que aparece en los tornillos al girar)", sustitucion: `F<sub>v,Rd</sub> = ${fmt(r.FvRd, 2)} kN → 0,8·${r.n}·${fmt(r.FvRd, 2)} = ${fmt(r.VRd1, 0)} kN`, ref: "SN014 §3 y EN 1993-1-8 Tabla 3.4" }),
+      num({ titulo: "Aplastamiento en la chapa", simbolo: "V<sub>Rd,2</sub>", unidad: "kN", valor: r.VRd2, dec: 0, tol: 0.01,
+        formula: "F<sub>b,Rd</sub> = k<sub>1</sub>α<sub>b</sub>f<sub>u,p</sub>dt<sub>p</sub>/γ<sub>M2</sub> ; V<sub>Rd,2</sub> = n·F<sub>b,Rd</sub>", sustitucion: `α<sub>b</sub> = ${fmt(r.ab, 2)} ; k<sub>1</sub> = ${fmt(r.k1, 2)} → F<sub>b,Rd</sub> = ${fmt(r.FbRd, 2)} kN → ${fmt(r.VRd2, 0)} kN`, ref: "SN014 §4" }),
+      num({ titulo: "Cortante en las almas del cordón", simbolo: "V<sub>Rd,8</sub>", unidad: "kN", valor: r.VRd8, dec: 0, tol: 0.01,
+        formula: "V<sub>Rd,8</sub> = n<sub>U</sub>·0,9·h·t<sub>w</sub>·f<sub>y</sub>/(√3γ<sub>M0</sub>) (con h del perfil si la chapa es más alta)", sustitucion: `${nU}·0,9·${fmt(Math.min(d.hU, d.hp), 0)}·${fmt(d.twU, 1)}·${m.fy}/√3 = ${fmt(r.VRd8, 0)} kN`, ref: "SN014 §10" }),
+      num({ titulo: "Resistencia a cortante de la unión", simbolo: "V<sub>Rd</sub>", unidad: "kN", valor: r.VRd, dec: 0, tol: 0.01,
+        formula: "mín de los modos comprobados", sustitucion: `mín(${fmt(r.VRd1, 0)} ; ${fmt(r.VRd2, 0)} ; ${fmt(r.VRd8, 0)}) = ${fmt(r.VRd, 0)} kN ; V<sub>Ed</sub> = ${fmt(d.VEd, 0)} → ${ok(d.VEd <= r.VRd)}`, ref: "SN014",
+        nota: "El SX da también el aplastamiento en el ala del pilar (1020 kN), la chapa a cortante (646, 697 y 544 kN por bloque): ninguno es determinante." }),
+    ];
+  },
+};

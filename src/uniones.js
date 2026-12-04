@@ -40,13 +40,13 @@ export function tornillo(m, grado) {
 }
 
 /** Garganta mínima de soldadura de la chapa al alma para unión "articulada" dúctil (SN014). */
-export const COEF_SOLDADURA = { S235: 0.38, S275: 0.42, S355: 0.48, S460: 0.55 };
+export const COEF_SOLDADURA = { S235: 0.38, S275: 0.39, S355: 0.45 }; // SN014 §11 (S460 no está en la SN)
 
 /**
  * Unión articulada viga-pilar con chapa frontal (SN014 cortante, SN015 atado). Unidades: mm, N/mm², kN.
  * v: perfil de la viga; ch: {hp, bp, tp, fy, fu}; t: tornillo(); geo: {n1, n2, e1, p1, e2, e2c, p3, a}; tfc, fyc del apoyo.
  */
-export function chapaFrontalArticulada(v, ch, t, geo, { acero_viga, fyv, fyc, tfc, gM2 = 1.25, gMu = 1.1 }) {
+export function chapaFrontalArticulada(v, ch, t, geo, { acero_viga, fyv, fyc, tfc, gM2 = 1.25, gMu = 1.1, nAlmas = 1, hAlma = null }) {
   const n = geo.n1 * geo.n2;
   const ductil = t.d / 2.8 * Math.sqrt(t.fub / ch.fy);
   const ductilOK = ch.tp <= ductil || tfc <= t.d / 2.8 * Math.sqrt(t.fub / fyc);
@@ -57,7 +57,7 @@ export function chapaFrontalArticulada(v, ch, t, geo, { acero_viga, fyv, fyc, tf
   const k1 = Math.min(2.8 * geo.e2 / t.d0 - 1.7, geo.n2 > 1 ? 1.4 * geo.p3 / t.d0 - 1.7 : Infinity, 2.5);
   const FbRd = (k1 * ab * ch.fu * t.d * ch.tp) / gM2 / 1e3;
   const VRd2 = n * FbRd;
-  const VRd8 = (0.9 * ch.hp * v.tw * fyv) / Math.sqrt(3) / 1e3;
+  const VRd8 = (nAlmas * 0.9 * (hAlma ?? ch.hp) * v.tw * fyv) / Math.sqrt(3) / 1e3;
   const VRd = Math.min(VRd1, VRd2, VRd8);
   // Atado
   const ew = t.dw / 4;

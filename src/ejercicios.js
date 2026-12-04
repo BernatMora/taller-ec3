@@ -354,4 +354,10 @@ export const EJERCICIOS = [
     enunciado: "Edificio de 8 plantas (clase de consecuencias 2b) con pilares continuos y vigas articuladas, en una malla de 10 × 6 m y plantas de 3 m. Forjado g<sub>k</sub> = 3,5 kN/m² y q<sub>k</sub> = 3,0 kN/m² (ψ<sub>1</sub> = 0,5). Calcula la tracción de atado de la viga principal de 6 m (vigas cada 10 m) y la del empalme de un pilar interior.",
     datos: { gk: 3.5, qk: 3.0, psi: 0.5, s: 10, L: 6, Ac: 60, TRdH: 0, TRdV: 0 },
   },
+  {
+    id: "celosia-sobre-pilar", ref: "SX033", tipo: "celosia_pilar", tema: "Uniones",
+    titulo: "Apoyo de la celosía de cubierta sobre el pilar",
+    enunciado: "El cordón superior de la celosía del SX017 (2 UPE 160 de S355, alma de 5,5 mm) se apoya en el ala de un pilar HEB 300 de S275 mediante una chapa frontal de 200×260×10 con 4 M24 8.8 (2 filas y 2 columnas: e<sub>1</sub> = 65, p<sub>1</sub> = 70, e<sub>2</sub> = 50, p<sub>3</sub> = 160 mm) y cordones de 4 mm. Comprueba un cortante de 176 kN.",
+    datos: { pilar: "HEB 300", aceroPilar: "S275", hU: 160, twU: 5.5, nU: 2, acero: "S355", hp: 200, bp: 260, tp: 10, tornillo: "M24", grado: "8.8", n1: 2, n2: 2, e1: 65, p1: 70, e2: 50, e2c: 70, p3: 160, a: 4, VEd: 176 },
+  },
 ];

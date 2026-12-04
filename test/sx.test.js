@@ -725,3 +725,10 @@ test("Robustez: SX020 atado de barras", async () => {
   const v = TIPOS.atado_robustez.pasos({ gk: 3.5, qk: 3, psi: 0.5, s: 10, L: 6, Ac: 60 }).map((p) => p.valor);
   cerca(v[0], 240, 0.001); cerca(v[2], 553.5, 0.001);
 });
+
+test("Uniones: SX033 celosía sobre pilar", async () => {
+  const U = await import("../src/uniones.js");
+  const r = U.chapaFrontalArticulada({ tw: 5.5 }, { hp: 200, bp: 260, tp: 10, fy: 355, fu: 510 }, U.tornillo("M24", "8.8"), { n1: 2, n2: 2, e1: 65, p1: 70, e2: 50, e2c: 70, p3: 160, a: 4 }, { acero_viga: "S355", fyv: 355, fyc: 275, tfc: 19, nAlmas: 2, hAlma: 160 });
+  cerca(r.ductil, 12.86, 0.002); cerca(r.amin, 2.5, 0.02); cerca(r.FvRd, 135.55, 0.001); cerca(r.VRd1, 434, 0.002);
+  cerca(r.FbRd, 159.12, 0.01); cerca(r.VRd2, 636, 0.01); cerca(r.VRd8, 325, 0.003);
+});
