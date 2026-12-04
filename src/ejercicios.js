@@ -270,4 +270,10 @@ export const EJERCICIOS = [
     enunciado: "Pilar continuo de oficinas en un pórtico arriostrado, con 4 m entre forjados: HEB 300 de S235 con el hueco entre alas relleno de hormigón C25/30 y 4 Ø25 B500 a 50 mm de las alas y del borde. Axil: 960 kN permanentes y 612,5 kN variables (ψ₂ = 0,3). Comprueba R60; en incendio l<sub>θ</sub> = 0,5L.",
     datos: { tiempo: "60", perfil: "HEB 300", acero: "S235", L: 4, kL: "0.5", Gk: 960, Qk: 612.5, psi: 0.3, fc: 25, nBar: 4, phiBar: 25, fs: 500, u1: 50, u2: 50 },
   },
+  {
+    id: "tubo-relleno-fuego", ref: "SX040", tipo: "tubo_relleno_fuego", tema: "Resistencia al fuego",
+    titulo: "Pilar de tubo 300×10 relleno de hormigón, R90",
+    enunciado: "Pilar de 3,8 m de tubo cuadrado 300×10 de S355 relleno de hormigón C30/37 (f<sub>c</sub> = 29) con 8 Ø20 B500B estirados en frío. Un cálculo térmico por elementos finitos ha dado, a los 90 min, 953 °C en el tubo y las temperaturas de 8 capas cuadradas de hormigón de 17,5 mm. Obtén su resistencia en incendio y comprueba un axil de 1500 kN (el SX no da cargas).",
+    datos: { tiempo: "90", b: 300, t: 10, Aa: 11500, Ia: 16026, acero: "S355", fc: 29, nBar: 8, phiBar: 20, fsy: 500, capaBar: "6", Lth: 3.8, NfiEd: 1500, tAcero: 953, th1: 124, th2: 134, th3: 164, th4: 221, th5: 303, th6: 415, th7: 577, th8: 814 },
+  },
 ];

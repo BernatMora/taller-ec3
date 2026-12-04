@@ -2263,7 +2263,8 @@ TIPOS.losa_mixta_fuego = {
         nota: "La barra, metida en el nervio, queda mucho más fría que la chapa: por eso en incendio es la que sostiene la losa." }),
       num({ titulo: "Fuerza de tracción resistente por nervio", simbolo: "ΣZ", unidad: "kN", valor: r.Ztot, dec: 2,
         formula: "Z<sub>i</sub> = A<sub>i</sub>·k<sub>θ,i</sub>·f<sub>y,i</sub> (chapa: k<sub>0,2p,θ</sub> Tabla E.1 EN 1993-1-2 ; barra estirada en frío: Tabla 3.4 EN 1994-1-2)",
-        sustitucion: pp.map((p) => `${p.n.toLowerCase()} ${fmt(p.k, 3)}·${fmt(p.A, 1)}·${p.fy} = ${fmt(p.Z, 2)}`).join(" ; ") + ` → ΣZ = ${fmt(r.Ztot, 2)} kN` }),
+        sustitucion: pp.map((p) => `${p.n.toLowerCase()} ${fmt(p.k, 3)}·${fmt(p.A, 1)}·${p.fy} = ${fmt(p.Z, 2)}`).join(" ; ") + ` → ΣZ = ${fmt(r.Ztot, 2)} kN` ,
+        nota: "Para la barra, el SX037 toma k = 0,930 a 364 °C; con la Tabla 3.4 (0,94 a 400 °C, la misma que usa el SX040) sale 0,962 y M<sub>fi,Rd</sub> unos 0,6 kNm/m mayor." }),
       num({ titulo: "Momento resistente en incendio", simbolo: "M<sub>fi,Rd</sub>", unidad: "kNm/m", valor: r.MfiRd, dec: 2,
         formula: "z<sub>pl</sub> = ΣZ/(0,85·f<sub>c</sub>·(l₁ + l₃)) ; M = ΣZ<sub>i</sub>z<sub>i</sub> − ΣZ·z<sub>pl</sub>/2 (por nervio, desde la cara superior)", sustitucion: `z<sub>pl</sub> = ${fmt(r.zpl, 2)} mm → ${fmt(r.Mnerv, 3)} kNm por nervio / ${fmt(r.paso / 1000, 3)} m = ${fmt(r.MfiRd, 2)} ; M<sub>fi,d</sub> = ${fmt(r.MfiEd, 2)} → ${ok(r.MfiEd <= r.MfiRd)}`, ref: "EN 1994-1-2 §4.3.1" }),
     ];
@@ -2350,6 +2351,44 @@ TIPOS.pilar_embebido_fuego = {
       num({ titulo: "Resistencia a pandeo en incendio", simbolo: "N<sub>fi,Rd,z</sub>", unidad: "kN", valor: r.NfiRd, dec: 1, tol: 0.015,
         formula: "χ<sub>z</sub> con la curva c (α = 0,49) ; N<sub>fi,Rd</sub> = χ<sub>z</sub>N<sub>fi,pl,Rd</sub>", sustitucion: `χ<sub>z</sub> = ${fmt(r.chi, 3)} → ${fmt(r.NfiRd, 1)} ; N<sub>fi,d</sub> = ${fmt(r.NfiEd, 1)} → ${ok(r.okApl && r.NfiEd <= r.NfiRd)}`,
         nota: "Con las tablas de la §4.2.3.3 este pilar no pasaría (pide un 4 % de armadura): el método de cálculo simple es menos conservador." }),
+    ];
+  },
+};
+
+const capasTubo = (d) => { const n = 8, di = d.b - 2 * d.t, e = di / 2 / n; return Array.from({ length: n }, (_, i) => [2 * e * (i + 1), 2 * e * i, Number(d["th" + (i + 1)])]); };
+TIPOS.tubo_relleno_fuego = {
+  nombre: "Pilar de tubo cuadrado relleno de hormigón en incendio (EN 1994-1-2 Anexo H)",
+  norma: "EN 1994-1-2 Anexo H · γ<sub>M,fi</sub> = 1,0 · temperaturas por capas de un cálculo térmico",
+  campos: [
+    { k: "tiempo", t: "lista", n: "Resistencia exigida", op: ["30", "60", "90", "120"] },
+    { k: "b", t: "num", n: "Lado del tubo", u: "mm" }, { k: "t", t: "num", n: "Espesor del tubo", u: "mm" },
+    { k: "Aa", t: "num", n: "Área del tubo (catálogo)", u: "mm²" }, { k: "Ia", t: "num", n: "Inercia del tubo (catálogo)", u: "cm⁴" },
+    { k: "acero", t: "acero", n: "Acero del tubo" }, { k: "fc", t: "num", n: "Hormigón fc", u: "N/mm²" },
+    { k: "nBar", t: "num", n: "Número de barras (estiradas en frío)", u: "" }, { k: "phiBar", t: "num", n: "Diámetro de las barras", u: "mm" }, { k: "fsy", t: "num", n: "Límite elástico de las barras", u: "N/mm²" },
+    { k: "capaBar", t: "lista", n: "Capa en la que están las barras (1 centro … 8 borde)", op: ["5", "6", "7"] },
+    { k: "Lth", t: "num", n: "Longitud de pandeo en incendio", u: "m" }, { k: "NfiEd", t: "num", n: "Axil de cálculo en incendio", u: "kN" },
+    { k: "tAcero", t: "num", n: "Temperatura del tubo", u: "°C" },
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ k: "th" + i, t: "num", n: `Temperatura de la capa ${i}${i === 1 ? " (centro)" : i === 8 ? " (junto al tubo)" : ""}`, u: "°C" })),
+  ],
+  pasos(d0) {
+    const m = ec3.acero(d0.acero, d0.t), d = { ...d0, capaBar: Number(d0.capaBar), fay: m.fy, capas: capasTubo(d0) };
+    const r = fg.tuboRellenoFuego(d), ok = (x) => (x ? "CUMPLE" : "NO CUMPLE"), c8 = r.capas[7], cb = r.capas[d.capaBar - 1];
+    return [
+      info({ titulo: "Campo de aplicación del Anexo H", simbolo: "A<sub>s</sub>/A<sub>c</sub>", unidad: "%", valor: r.rho * 100, dec: 2,
+        formula: "l<sub>θ</sub> ≤ 4,5 m ; 140 ≤ b ≤ 400 mm ; C20/25 a C40/50 ; cuantía ≤ 5 % ; R ≤ 120", sustitucion: `l<sub>θ</sub> = ${d.Lth} m ; b = ${d.b} ; cuantía ${fmt(r.rho * 100, 2)} % → ${r.okApl ? "se puede aplicar" : "NO se puede aplicar"}`, ref: "EN 1994-1-2 H.5" }),
+      num({ titulo: "Tubo de acero a su temperatura", simbolo: "f<sub>ay,θ</sub>", unidad: "N/mm²", valor: r.tubo.fay, dec: 1,
+        formula: "f<sub>ap,θ</sub> = k<sub>p,θ</sub>f<sub>y</sub> ; f<sub>ay,θ</sub> = k<sub>y,θ</sub>f<sub>y</sub> ; E<sub>a,θ</sub> = k<sub>E,θ</sub>E<sub>a</sub>", sustitucion: `θ = ${d.tAcero} °C → f<sub>ap</sub> = ${fmt(r.tubo.fap, 1)} ; f<sub>ay</sub> = ${fmt(r.tubo.fay, 1)} ; E = ${fmt(r.tubo.E, 0)} N/mm²`, ref: "EN 1993-1-2 Tabla 3.1",
+        nota: "El tubo, a más de 900 °C, apenas aporta: casi todo lo resiste el hormigón del interior." }),
+      num({ titulo: "Barras a su temperatura", simbolo: "f<sub>sy,θ</sub>", unidad: "N/mm²", valor: r.barra.fay, dec: 1,
+        formula: "Barras estiradas en frío: k<sub>y</sub>, k<sub>p</sub>, k<sub>E</sub> de la Tabla 3.4", sustitucion: `capa ${d.capaBar} a ${fmt(r.tBar, 0)} °C → f<sub>sp</sub> = ${fmt(r.barra.fap, 1)} ; f<sub>sy</sub> = ${fmt(r.barra.fay, 1)} ; E = ${fmt(r.barra.E, 0)} N/mm²`, ref: "EN 1994-1-2 Tabla 3.4" }),
+      num({ titulo: "Hormigón de la capa exterior", simbolo: "f<sub>c,θ</sub>", unidad: "N/mm²", valor: c8.fc, dec: 2,
+        formula: "f<sub>c,θ</sub> = k<sub>c,θ</sub>f<sub>c</sub> ; ε<sub>cu,θ</sub> de la Tabla 3.3", sustitucion: r.capas.map((c, i) => `${i + 1}: ${fmt(c.fc, 1)}`).join(" · ") + ` N/mm² (de dentro a fuera)`, ref: "EN 1994-1-2 Tabla 3.3" }),
+      num({ titulo: "Arranque con ε = 0,0005", simbolo: "N<sub>fi,cr</sub>", unidad: "kN", valor: r.ini.Ncr, dec: 0, tol: 0.01,
+        formula: "N<sub>fi,cr</sub> = π²(E<sub>a,θ,σ</sub>I<sub>a</sub> + ΣE<sub>c,θ,σ</sub>I<sub>c</sub> + E<sub>s,θ,σ</sub>I<sub>s</sub>)/l<sub>θ</sub>² con los módulos tangentes ; N<sub>fi,pl</sub> = ΣAσ", sustitucion: `N<sub>fi,cr</sub> = ${fmt(r.ini.Ncr, 0)} kN ; N<sub>fi,pl</sub> = ${fmt(r.ini.Npl, 0)} kN`, ref: "EN 1994-1-2 H.3",
+        nota: "Con poca deformación la rigidez es alta pero las tensiones son bajas. Al aumentar ε, N<sub>fi,cr</sub> baja y N<sub>fi,pl</sub> sube." }),
+      num({ titulo: "Resistencia a pandeo en incendio", simbolo: "N<sub>fi,Rd</sub>", unidad: "kN", valor: r.NfiRd, dec: 0, tol: 0.03,
+        formula: "Se aumenta ε hasta que N<sub>fi,cr</sub> = N<sub>fi,pl,Rd</sub> ; ese valor es N<sub>fi,Rd</sub>", sustitucion: `ε = ${fmt(r.sol.eps * 1000, 3)}‰ → N<sub>fi,Rd</sub> = ${fmt(r.NfiRd, 0)} kN ; N<sub>fi,Ed</sub> = ${fmt(d.NfiEd, 0)} → ${ok(r.okApl && d.NfiEd <= r.NfiRd)}`, ref: "EN 1994-1-2 H.3",
+        nota: "El SX040 tabula a mano y da 1675 kN. Aquí se busca el cruce exacto; la ficha admite un 3 % de diferencia." }),
     ];
   },
 };

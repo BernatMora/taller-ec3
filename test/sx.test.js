@@ -614,8 +614,8 @@ test("Fuego: SX037 losa mixta (EN 1994-1-2 Anexo D)", async () => {
   const r = f.losaMixtaFuego({ ht: 140, h1: 89, h2: 51, l1: 115, l2: 140, l3: 38, fyp: 350, Ainf: 120.4, Aalma: 90.4, Asup: 32.7, phiBar: 10, fyBar: 500, u1: 70, u2: 70, u3: 61, alfa: 104, fc: 25, tiempo: 90, L: 4.8, g: 4.62, q: 5, psi: 0.6 });
   cerca(r.MEd, 39.56, 0.002); cerca(r.MfiEd, 21.94, 0.01); cerca(r.ArL, 27, 0.02); cerca(r.phi, 0.119, 0.005); cerca(r.ti, 131.48, 0.01);
   cerca(r.tInf, 960.29, 0.002); cerca(r.tAlma, 781.6, 0.002); cerca(r.tSup, 580.87, 0.003); cerca(r.zz, 2.72, 0.002); cerca(r.tBar, 364.19, 0.01);
-  cerca(r.partes[0].k, 0.038, 0.02); cerca(r.partes[1].k, 0.081, 0.02); cerca(r.partes[2].k, 0.344, 0.01); cerca(r.partes[3].k, 0.93, 0.005);
-  cerca(r.zpl, 13.79, 0.01); cerca(r.Mnerv, 3.42, 0.01); cerca(r.MfiRd, 22.51, 0.01);
+  cerca(r.partes[0].k, 0.038, 0.02); cerca(r.partes[1].k, 0.081, 0.02); cerca(r.partes[2].k, 0.344, 0.01); cerca(r.partes[3].k, 0.962, 0.005); // Tabla 3.4 a 364 °C (el SX toma 0,930)
+  cerca(r.zpl, 13.79, 0.04); cerca(r.Mnerv, 3.42, 0.03); cerca(r.MfiRd, 22.51, 0.03);
 });
 
 test("Fuego: SX038 viga parcialmente embebida (Anexo F)", async () => {
@@ -633,4 +633,14 @@ test("Fuego: SX039 pilar parcialmente embebido (Anexo G)", async () => {
   cerca(r.hwfi, 30.4, 0.003); cerca(r.Nw, 399.3, 0.002); cerca(r.tc, 336, 0.002); cerca(r.kc, 0.814, 0.002); cerca(r.Nc, 1017.3, 0.002);
   cerca(r.EIc, 9.09e8, 0.003); cerca(r.Ns, 956.5, 0.003); cerca(r.Npl, 2659.8, 0.002); cerca(r.EIeff, 4.7e9, 0.005);
   cerca(r.lam, 0.48, 0.005); cerca(r.NfiRd, 2287.4, 0.01); assert.ok(r.okApl);
+});
+
+test("Fuego: SX040 tubo relleno (Anexo H)", async () => {
+  const f = await import("../src/fuego.js");
+  const capas = [[35, 0, 124], [70, 35, 134], [105, 70, 164], [140, 105, 221], [175, 140, 303], [210, 175, 415], [245, 210, 577], [280, 245, 814]];
+  const r = f.tuboRellenoFuego({ b: 300, t: 10, Aa: 11500, Ia: 16026, nBar: 8, phiBar: 20, capaBar: 6, fay: 355, fsy: 500, fc: 29, Lth: 3.8, capas, tAcero: 953 });
+  cerca(r.tubo.fap, 11.0, 0.01); cerca(r.tubo.fay, 17.5, 0.005); cerca(r.tubo.E, 11671, 0.001);
+  cerca(r.barra.fap, 301, 0.005); cerca(r.barra.fay, 449, 0.005); cerca(r.barra.E, 107200, 0.001); cerca(r.Is, 17.53e6, 0.002);
+  cerca(r.capas[0].fc, 28.7, 0.005); cerca(r.capas[7].fc, 4.07, 0.005); cerca(r.capas[3].ecu, 0.0058, 0.01);
+  cerca(r.ini.Ncr, 3148, 0.005); cerca(r.ini.Npl, 335, 0.005); cerca(r.NfiRd, 1675, 0.03);
 });

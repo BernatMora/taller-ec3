@@ -218,7 +218,7 @@ const D2 = { // [b0, b1, b2, b3, b4] por tiempo: ala inferior, alma, ala superio
   120: [[1063, -679, -1.13, 46.7, -82.8], [925, -949, -1.82, 344.2, -267.4], [770, -2460, -1.67, 592.6, -379.0]],
 };
 const D3 = { 60: [1191, -250, -240, -5.01, 1.04, -925], 90: [1342, -256, -235, -5.30, 1.39, -1267], 120: [1387, -238, -227, -4.79, 1.68, -1326] };
-const KS_FRIO = [[20, 1], [300, 1], [400, 0.89], [500, 0.67], [600, 0.4], [700, 0.12], [800, 0.11], [900, 0.08], [1000, 0.05], [1100, 0.03], [1200, 0]];
+const KS_FRIO = [[20, 1], [300, 1], [400, 0.94], [500, 0.67], [600, 0.4], [700, 0.12], [800, 0.11], [900, 0.08], [1000, 0.05], [1100, 0.03], [1200, 0]];
 // k0,2p,θ para secciones esbeltas (EN 1993-1-2 Tabla E.1): se usa para la chapa grecada
 const TE1 = [[20, 1], [100, 1], [200, 0.89], [300, 0.78], [400, 0.65], [500, 0.53], [600, 0.3], [700, 0.13], [800, 0.07], [900, 0.05], [1000, 0.03], [1100, 0.02], [1200, 0]];
 export function k02Theta(t) {
@@ -310,7 +310,7 @@ const G4 = { 30: [[4, 136], [23, 300], [46, 400]], 60: [[4, 214], [9, 300], [21,
 const G5 = { 30: [1, 1, 1, 1, 1], 60: [0.789, 0.883, 0.976, 1, 1], 90: [0.314, 0.434, 0.572, 0.696, 0.822], 120: [0.17, 0.223, 0.288, 0.367, 0.436] };
 const G6 = { 30: [0.83, 0.865, 0.888, 0.914, 0.935], 60: [0.604, 0.647, 0.689, 0.729, 0.763], 90: [0.193, 0.283, 0.406, 0.522, 0.619], 120: [0.11, 0.128, 0.173, 0.233, 0.285] };
 const G7 = { 30: [1, 1, 0.8, 1], 60: [0.9, 1, 0.8, 0.9], 90: [0.8, 1, 0.8, 0.8], 120: [1, 1, 0.8, 1] };
-const KC33 = [[20, 1], [100, 0.95], [200, 0.9], [300, 0.85], [400, 0.75], [500, 0.6], [600, 0.45], [700, 0.3], [800, 0.15], [900, 0.08], [1000, 0.04], [1100, 0.01], [1200, 0]];
+const KC33 = [[20, 1], [100, 1], [200, 0.95], [300, 0.85], [400, 0.75], [500, 0.6], [600, 0.45], [700, 0.3], [800, 0.15], [900, 0.08], [1000, 0.04], [1100, 0.01], [1200, 0]];
 const ECU33 = [[20, 2.5], [100, 4], [200, 5.5], [300, 7], [400, 10], [500, 15], [600, 25], [1200, 25]];
 export function pilarEmbebidoFuego(p, d) {
   const { fy, nBar, phiBar, fs, u1, u2, fc, L, kL, Gk, Qk, psi, tiempo: R } = d;
@@ -341,3 +341,57 @@ export function pilarEmbebidoFuego(p, d) {
   const NfiRd = chi * Npl;
   return { NfiEd, As, Ac, rho, lth, okApl, AmV, tf, kyf, kEf, Nf, EIf, Ht, hwfi, fyw, Nw, EIw, bcfi, tc, kc, ecu, Ecsec, Isz, Nc, EIc, u, kys, kEs, Ns, EIs, Npl, phis: G7[R], EIeff, Ncr, lam, phi, chi, NfiRd };
 }
+
+// Armaduras estiradas en frío, EN 1994-1-2 Tabla 3.4: [θ, ky, kp, kE]
+const T34 = [[20, 1, 1, 1], [100, 1, 0.96, 1], [200, 1, 0.92, 0.87], [300, 1, 0.81, 0.72], [400, 0.94, 0.63, 0.56], [500, 0.67, 0.44, 0.4], [600, 0.4, 0.26, 0.24],
+  [700, 0.12, 0.08, 0.08], [800, 0.11, 0.06, 0.06], [900, 0.08, 0.05, 0.05], [1000, 0.05, 0.03, 0.03], [1100, 0.03, 0.02, 0.02], [1200, 0, 0, 0]];
+const k34 = (t, col) => interpTab(T34.map((r) => [r[0], r[col]]), t);
+
+// Ley tensión-deformación del acero en incendio (EN 1993-1-2 §3.2): tensión y módulo tangente
+function aceroSigma(eps, fap, fay, E) {
+  const eap = fap / E, eay = 0.02;
+  if (eps <= eap) return { s: E * eps, Et: E };
+  if (eps >= eay) return { s: fay, Et: 0 };
+  const c = (fay - fap) ** 2 / (E * (eay - eap) - 2 * (fay - fap));
+  const a2 = (eay - eap) * (eay - eap + c / E), b = Math.sqrt(c * (eay - eap) * E + c * c);
+  const r = Math.sqrt(a2 - (eay - eps) ** 2);
+  return { s: fap - c + (b / Math.sqrt(a2)) * r, Et: (b * (eay - eps)) / (Math.sqrt(a2) * r), a: Math.sqrt(a2), b, c };
+}
+function hormigonSigma(eps, fc, ecu) {
+  const x = eps / ecu;
+  return { s: fc * 3 * x / (2 + x ** 3), Et: 6 * fc / ecu * (1 - x ** 3) / (2 + x ** 3) ** 2 };
+}
+
+// Pilar de tubo cuadrado relleno de hormigón armado, EN 1994-1-2 Anexo H (SX040).
+// Temperaturas por capas cuadradas concéntricas (dato de un cálculo térmico).
+export function tuboRellenoFuego(d) {
+  const { b, t, nBar, phiBar, capaBar, fay, fsy, Es = 200000, fc, Lth, capas, tAcero, NfiEd = 0 } = d; // capas: [[do, di, θ], ...] de dentro a fuera
+  const Ea = 210000, bi = b - 2 * t;
+  const Aa = d.Aa || b * b - bi * bi, Ia = d.Ia ? d.Ia * 1e4 : (b ** 4 - bi ** 4) / 12; // Ia en cm⁴ si se da
+  const Ab = Math.PI * phiBar ** 2 / 4, As = nBar * Ab;
+  const cb = capas[capaBar - 1], a = (cb[0] + cb[1]) / 4; // distancia de las barras al eje
+  const Is = nBar * Math.PI * phiBar ** 4 / 64 + (nBar - 2) * Ab * a ** 2; // como el SX: 6 barras fuera del eje
+  const tBar = cb[2];
+  const capasC = capas.map(([dO, dI, th], i) => {
+    let A = dO ** 2 - dI ** 2, I = (dO ** 4 - dI ** 4) / 12;
+    if (i === capaBar - 1) { A -= As; I -= Is; }
+    return { dO, dI, th, A, I, fc: kcTheta(th) * fc, ecu: interpTab(ECU33, th) / 1000 };
+  });
+  const tubo = { fap: kpTheta(tAcero) * fay, fay: kyTheta(tAcero) * fay, E: kETheta(tAcero) * Ea };
+  const barra = { fap: k34(tBar, 2) * fsy, fay: k34(tBar, 1) * fsy, E: k34(tBar, 3) * Es };
+  const evalua = (eps) => {
+    const sa = aceroSigma(eps, tubo.fap, tubo.fay, tubo.E), ss = aceroSigma(eps, barra.fap, barra.fay, barra.E);
+    const sc = capasC.map((c) => hormigonSigma(eps, c.fc, c.ecu));
+    const EI = sa.Et * Ia + ss.Et * Is + sc.reduce((s, x, i) => s + x.Et * capasC[i].I, 0);
+    const Ncr = Math.PI ** 2 * EI / (Lth * 1000) ** 2 / 1e3;
+    const Npl = (Aa * sa.s + As * ss.s + sc.reduce((s, x, i) => s + x.s * capasC[i].A, 0)) / 1e3;
+    return { eps, Ncr, Npl, sa, ss, sc };
+  };
+  // Ncr baja y Npl sube con la deformación: se busca el cruce
+  let lo = 1e-5, hi = 0.02;
+  for (let k = 0; k < 80; k++) { const m = (lo + hi) / 2, e = evalua(m); if (e.Ncr > e.Npl) lo = m; else hi = m; }
+  const sol = evalua((lo + hi) / 2), ini = evalua(0.0005);
+  const okApl = Lth <= 4.5 && b >= 140 && b <= 400 && As / (bi * bi) <= 0.05;
+  return { Aa, Ia, As, Is, a, tBar, capas: capasC, tubo, barra, sol, ini, NfiRd: sol.Npl, okApl, NfiEd, rho: As / (bi * bi) };
+}
+export const kcTheta = (t) => interpTab(KC33, t);
