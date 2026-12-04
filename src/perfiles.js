@@ -30,7 +30,12 @@ const HEB = {
   600: [600, 300, 15.5, 30, 27],
 };
 
-const SERIES = { IPE, HEA, HEB };
+// IPE A (alas más delgadas, mismo ancho que el IPE)
+const IPEA = {
+  300: [297, 150, 6.1, 9.2, 15], 330: [327, 160, 6.5, 10.0, 18], 360: [357.6, 170, 6.6, 11.5, 18], 400: [397, 180, 7.0, 12.0, 21],
+  450: [447, 190, 7.6, 13.1, 21], 500: [497, 200, 8.4, 14.5, 21], 550: [547, 210, 9.0, 15.7, 24], 600: [597, 220, 9.8, 17.5, 24],
+};
+const SERIES = { IPE, IPEA, HEA, HEB };
 
 /** Propiedades de una sección en I con acuerdos. Unidades: mm, mm², mm⁴, mm³, mm⁶. */
 export function propiedadesI(h, b, tw, tf, r) {
@@ -59,10 +64,10 @@ export function propiedadesI(h, b, tw, tf, r) {
 /** Devuelve el perfil por nombre, por ejemplo "IPE 400", "HEB 300", "HE 260 A". */
 export function perfil(nombre) {
   const n = nombre.toUpperCase().replace(/\s+/g, " ").trim();
-  let m = n.match(/^(IPE|HEA|HEB)\s?(\d+)$/) || n.match(/^HE\s?(\d+)\s?([AB])$/);
+  let m = n.match(/^(IPEA|IPE|HEA|HEB)\s?(\d+)$/) || n.match(/^(IPE) ?A ?(\d+)$/) || n.match(/^HE\s?(\d+)\s?([AB])$/);
   if (!m) throw new Error(`Perfil no reconocido: ${nombre}`);
   let serie, tam;
-  if (m[1] === "IPE" || m[1] === "HEA" || m[1] === "HEB") { serie = m[1]; tam = m[2]; }
+  if (["IPE", "IPEA", "HEA", "HEB"].includes(m[1])) { serie = m[1] === "IPE" && /^IPE ?A/.test(n) ? "IPEA" : m[1]; tam = m[2]; }
   else { serie = "HE" + m[2]; tam = m[1]; }
   const dims = SERIES[serie]?.[tam];
   if (!dims) throw new Error(`Perfil no está en el catálogo: ${nombre}`);

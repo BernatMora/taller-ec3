@@ -2590,3 +2590,84 @@ TIPOS.estabilidad_portico = {
     return pasos;
   },
 };
+
+// ---------- Vigas con pandeo lateral: carga puntual con arriostramiento (SX007) y momentos en apoyos (SX011) ----------
+function pasosLT(p, m, clase, lt, MEd, { kcTxt, Mcrtxt }) {
+  return [
+    num({ titulo: "Esbeltez a pandeo lateral", simbolo: "λ̄<sub>LT</sub>", unidad: "", valor: lt.lambda, dec: 3, tol: 0.01,
+      formula: Mcrtxt ? "λ̄<sub>LT</sub> = √(W<sub>y</sub>f<sub>y</sub>/M<sub>cr</sub>)" : "Método simplificado (SN002): λ̄<sub>LT</sub> ≈ 0,9·λ̄<sub>z</sub> = (L/i<sub>z</sub>)/(93,9ε/0,9)",
+      sustitucion: Mcrtxt || "", ref: Mcrtxt ? "EN 1993-1-1 §6.3.2.2" : "SN002", nota: Mcrtxt ? undefined : "Sin el factor 1/√C₁ queda del lado de la seguridad; la forma de la ley de momentos se recoge luego con el factor f." }),
+    opc({ titulo: "Curva de pandeo lateral (perfiles laminados)", simbolo: "Curva LT", valor: lt.curva, opciones: ["a", "b", "c", "d"],
+      formula: `h/b = ${fmt(p.h / p.b, 2)} ${p.h / p.b <= 2 ? "≤" : ">"} 2`, sustitucion: `Curva ${lt.curva} → α<sub>LT</sub> = ${lt.alfa}`, ref: "EN 1993-1-1 Tablas 6.3 y 6.5" }),
+    num({ titulo: "Coeficiente de reducción χLT", simbolo: "χ<sub>LT</sub>", unidad: "", valor: lt.chi, dec: 3, tol: 0.01,
+      formula: "φ<sub>LT</sub> = 0,5[1 + α<sub>LT</sub>(λ̄<sub>LT</sub> − 0,4) + 0,75λ̄<sub>LT</sub>²] ; χ<sub>LT</sub> = 1/[φ<sub>LT</sub> + √(φ<sub>LT</sub>² − 0,75λ̄<sub>LT</sub>²)] ≤ mín(1 ; 1/λ̄<sub>LT</sub>²)",
+      sustitucion: `φ<sub>LT</sub> = ${fmt(lt.phi, 3)} → χ<sub>LT</sub> = ${fmt(lt.chi, 3)}${lt.chi >= 1 / lt.lambda ** 2 - 1e-9 && lt.lambda > 1 ? ` (limitado por 1/λ̄² = ${fmt(1 / lt.lambda ** 2, 3)})` : ""}`, ref: "EN 1993-1-1 §6.3.2.3(1)" }),
+    num({ titulo: "Factor f de distribución de momentos", simbolo: "f", unidad: "", valor: lt.f, dec: 3, tol: 0.005,
+      formula: "k<sub>c</sub> de la Tabla 6.6 ; f = 1 − 0,5(1 − k<sub>c</sub>)[1 − 2(λ̄<sub>LT</sub> − 0,8)²] ≤ 1", sustitucion: `${kcTxt} → f = ${fmt(lt.f, 3)} ; χ<sub>LT,mod</sub> = ${fmt(lt.chiMod, 3)}`, ref: "EN 1993-1-1 §6.3.2.3(2)" }),
+    num({ titulo: "Resistencia a pandeo lateral", simbolo: "M<sub>b,Rd</sub>", unidad: "kNm", valor: lt.MbRd, dec: 1, tol: 0.015,
+      formula: "M<sub>b,Rd</sub> = χ<sub>LT,mod</sub>·W<sub>y</sub>·f<sub>y</sub>/γ<sub>M1</sub>", sustitucion: `${fmt(lt.chiMod, 3)}·${fmt(lt.W / 1e3, 0)}·10³·${m.fy} = ${fmt(lt.MbRd, 1)} kNm ; M<sub>Ed</sub> = ${fmt(MEd, 1)} → ${MEd <= lt.MbRd ? "CUMPLE" : "NO CUMPLE"}`, ref: "EN 1993-1-1 §6.3.2.1" }),
+  ];
+}
+
+TIPOS.viga_puntual = {
+  nombre: "Viga biapoyada con carga puntual en el centro y arriostramiento lateral",
+  campos: [
+    { k: "perfil", t: "perfil", n: "Perfil" }, { k: "acero", t: "acero", n: "Acero" }, { k: "L", t: "num", n: "Luz", u: "m" },
+    { k: "FG", t: "num", n: "Carga puntual permanente en el centro", u: "kN" }, { k: "FQ", t: "num", n: "Carga puntual variable en el centro", u: "kN" },
+    { k: "arriostradaCentro", t: "bool", n: "Arriostrada lateralmente en el centro (además de en los apoyos)" },
+  ],
+  pasos(d) {
+    const p = perfil(d.perfil), m = ec3.acero(d.acero, p.tf), L = d.L, gpp = p.masa * 9.81 / 1000;
+    const qEd = 1.35 * gpp, FEd = 1.35 * d.FG + 1.5 * d.FQ, MEd = qEd * L * L / 8 + FEd * L / 4, VEd = qEd * L / 2 + FEd / 2;
+    const cl = pasosClasificacion(p, m), fc = pasosFlexionCortante(p, m, cl.cl.clase, MEd, VEd);
+    const arr = !!d.arriostradaCentro, Lc = arr ? L / 2 : L, C1 = arr ? ec3.C1Lineal(0) : ec3.C_CARGA.puntual_centro.C1, kc = arr ? 1 / 1.33 : ec3.C_CARGA.puntual_centro.kc;
+    const zg = 0, mcr = ec3.Mcr(p, Lc * 1000, { C1, C2: arr ? 0 : ec3.C_CARGA.puntual_centro.C2, zg });
+    const lt = ec3.pandeoLateral(p, m, cl.cl.clase, mcr.Mcr, { metodo: "laminados", kc });
+    const E = 210000, I = p.Iy, w = (F, q) => (F * 1e3 * (L * 1000) ** 3) / (48 * E * I) + (5 * q * (L * 1000) ** 4) / (384 * E * I);
+    const wGQ = w(d.FG + d.FQ, gpp), wQ = w(d.FQ, 0);
+    const [flexion, aprov, ...cortante] = fc.pasos;
+    return [
+      ...pasosMaterial(p, m),
+      num({ titulo: "Momento máximo de cálculo", simbolo: "M<sub>y,Ed</sub>", unidad: "kNm", valor: MEd, dec: 1,
+        formula: "M = 1,35g<sub>pp</sub>L²/8 + (1,35F<sub>G</sub> + 1,5F<sub>Q</sub>)L/4", sustitucion: `g<sub>pp</sub> = ${fmt(gpp, 2)} kN/m ; F<sub>Ed</sub> = ${fmt(FEd, 1)} kN → ${fmt(qEd, 2)}·${fmt(L, 2)}²/8 + ${fmt(FEd, 1)}·${fmt(L, 2)}/4 = ${fmt(MEd, 1)} kNm`, ref: "EN 1990 ec. 6.10" }),
+      num({ titulo: "Cortante máximo (apoyos)", simbolo: "V<sub>z,Ed</sub>", unidad: "kN", valor: VEd, dec: 1, formula: "V = q<sub>Ed</sub>L/2 + F<sub>Ed</sub>/2", sustitucion: `${fmt(qEd, 2)}·${fmt(L, 2)}/2 + ${fmt(FEd, 1)}/2 = ${fmt(VEd, 1)} kN` }),
+      ...cl.pasos, flexion, aprov,
+      num({ titulo: "Momento crítico de pandeo lateral", simbolo: "M<sub>cr</sub>", unidad: "kNm", valor: mcr.Mcr, dec: 0, tol: 0.015,
+        formula: "M<sub>cr</sub> = C₁(π²EI<sub>z</sub>/L<sub>c</sub>²)√[I<sub>w</sub>/I<sub>z</sub> + L<sub>c</sub>²GI<sub>t</sub>/(π²EI<sub>z</sub>)]",
+        sustitucion: `L<sub>c</sub> = ${fmt(Lc, 2)} m ; ${arr ? "ley lineal en cada tramo (ψ = 0)" : "carga puntual en el centro"} → C₁ = ${fmt(C1, 3)} ; π²EI<sub>z</sub>/L<sub>c</sub>² = ${fmt(mcr.Pz, 0)} kN → M<sub>cr</sub> = ${fmt(mcr.Mcr, 0)} kNm`, ref: "SN003",
+        nota: arr ? "El arriostramiento del centro divide la viga en dos tramos de ley triangular: cada uno pandea por separado." : "La carga se supone en el centro de gravedad (z<sub>g</sub> = 0)." }),
+      ...pasosLT(p, m, cl.cl.clase, lt, MEd, { kcTxt: arr ? "ψ = 0 → k<sub>c</sub> = 1/1,33 = 0,752" : `carga puntual → k<sub>c</sub> = ${kc}`, Mcrtxt: `√(${fmt(lt.W / 1e3, 0)}·10³·${m.fy}/${fmt(mcr.Mcr, 0)}·10⁶) = ${fmt(lt.lambda, 3)}` }),
+      ...cortante,
+      num({ titulo: "Flecha con G + Q", simbolo: "w", unidad: "mm", valor: wGQ, dec: 2, formula: "w = FL³/(48EI) + 5g<sub>pp</sub>L⁴/(384EI)",
+        sustitucion: `F = ${fmt(d.FG + d.FQ, 1)} kN → w = ${fmt(wGQ, 2)} mm = L/${fmt(L * 1000 / wGQ, 0)}`, nota: "Límite orientativo L/250 con la carga total y L/300 a L/500 con la variable.", ref: "EN 1990 §A1.4.3" }),
+      num({ titulo: "Flecha con Q", simbolo: "w<sub>Q</sub>", unidad: "mm", valor: wQ, dec: 2, formula: "w = F<sub>Q</sub>L³/(48EI)", sustitucion: `${fmt(d.FQ, 1)}·10³·${fmt(L * 1000, 0)}³/(48·210000·${fmt(I / 1e4, 0)}·10⁴) = ${fmt(wQ, 2)} mm = L/${fmt(L * 1000 / wQ, 0)}` }),
+    ];
+  },
+};
+
+TIPOS.viga_momentos_apoyo = {
+  nombre: "Viga sin arriostrar con momentos en los apoyos (método simplificado de pandeo lateral)",
+  campos: [
+    { k: "perfil", t: "perfil", n: "Perfil" }, { k: "acero", t: "acero", n: "Acero" }, { k: "L", t: "num", n: "Luz", u: "m" },
+    { k: "MGA", t: "num", n: "Momento permanente en A (valor absoluto)", u: "kNm" }, { k: "MQA", t: "num", n: "Momento variable en A (valor absoluto)", u: "kNm" },
+    { k: "MGB", t: "num", n: "Momento permanente en B (mismo sentido de giro que A: ψ > 0)", u: "kNm" }, { k: "MQB", t: "num", n: "Momento variable en B", u: "kNm" },
+  ],
+  pasos(d) {
+    const p = perfil(d.perfil), m = ec3.acero(d.acero, p.tf);
+    const MA = 1.35 * d.MGA + 1.5 * d.MQA, MB = 1.35 * d.MGB + 1.5 * d.MQB, MEd = Math.max(Math.abs(MA), Math.abs(MB)), psi = Math.min(Math.abs(MA), Math.abs(MB)) / MEd * Math.sign(MA * MB || 1);
+    const VEd = Math.abs(MA - MB) / d.L;
+    const cl = pasosClasificacion(p, m), fc = pasosFlexionCortante(p, m, cl.cl.clase, MEd, VEd);
+    const K = 93.9 * m.eps / 0.9, lamS = d.L * 1000 / p.iz / K, W = cl.cl.clase <= 2 ? p.Wply : p.Wely;
+    const McrEq = W * m.fy / 1e6 / lamS ** 2; // Mcr equivalente que da esa esbeltez
+    const kc = 1 / (1.33 - 0.33 * psi), lt = ec3.pandeoLateral(p, m, cl.cl.clase, McrEq, { metodo: "laminados", kc });
+    const [flexion, aprov, ...cortante] = fc.pasos;
+    return [
+      ...pasosMaterial(p, m),
+      num({ titulo: "Momento de cálculo en A", simbolo: "M<sub>A,Ed</sub>", unidad: "kNm", valor: MA, dec: 1, formula: "1,35M<sub>G</sub> + 1,5M<sub>Q</sub>", sustitucion: `1,35·${fmt(d.MGA, 1)} + 1,5·${fmt(d.MQA, 1)} = ${fmt(MA, 1)} kNm ; en B: ${fmt(MB, 1)} kNm`, ref: "EN 1990 ec. 6.10" }),
+      num({ titulo: "Relación de momentos", simbolo: "ψ", unidad: "", valor: psi, dec: 3, formula: "ψ = M<sub>menor</sub>/M<sub>mayor</sub>", sustitucion: `${fmt(Math.min(Math.abs(MA), Math.abs(MB)), 1)}/${fmt(MEd, 1)} = ${fmt(psi, 3)} ; V<sub>Ed</sub> = (${fmt(MA, 1)} − ${fmt(MB, 1)})/${fmt(d.L, 2)} = ${fmt(VEd, 2)} kN` }),
+      ...cl.pasos, flexion, aprov,
+      ...pasosLT(p, m, cl.cl.clase, lt, MEd, { kcTxt: `k<sub>c</sub> = 1/(1,33 − 0,33·${fmt(psi, 3)}) = ${fmt(kc, 3)}`, Mcrtxt: null }).map((s, i) => (i === 0 ? { ...s, sustitucion: `i<sub>z</sub> = ${fmt(p.iz / 10, 2)} cm ; 93,9ε/0,9 = ${fmt(K, 1)} → λ̄<sub>LT</sub> = ${fmt(d.L * 100, 0)}/${fmt(p.iz / 10, 2)}/${fmt(K, 1)} = ${fmt(lamS, 3)}` } : s)),
+      ...cortante,
+    ];
+  },
+};

@@ -318,4 +318,16 @@ export const EJERCICIOS = [
     enunciado: "Pórtico de 2 vanos de 7 m y 2 plantas de 3,5 m, separado 10 m de los contiguos. Pilares exteriores HEA 200 e interiores HEA 220, vigas IPE 450 en planta e IPE 400 en cubierta, todo S355 y con bases empotradas. Cargas con el viento como principal: 107,3 kN/m en planta y 82,1 kN/m en cubierta. Para el pandeo global las cargas se concentran en los nudos.",
     datos: { nVanos: 2, L: 7, nPlantas: 2, h: 3.5, pilarExt: "HEA 200", pilarInt: "HEA 220", viga: "IPE 450", vigaCub: "IPE 400", qPlanta: 107.3, qCub: 82.1, base: "empotrada", m: 3, enNudos: true },
   },
+  {
+    id: "viga-carga-puntual", ref: "SX007", tipo: "viga_puntual", tema: "Vigas",
+    titulo: "Jácena de 10 m con dos vigas secundarias en el centro",
+    enunciado: "Jácena biapoyada de 10 m, IPE A 600 de S355, que recibe en el centro dos vigas secundarias de 7 m (separadas 5 m). Sobre ellas, losa de 15 cm (3,6 kN/m²), 0,10 kN/m² de vigas, 0,50 de tabiques y techo, y 2,5 kN/m² de sobrecarga: F<sub>G</sub> = 147 kN y F<sub>Q</sub> = 87,5 kN. Está arriostrada lateralmente en los apoyos y en el centro.",
+    datos: { perfil: "IPEA 600", acero: "S355", L: 10, FG: 147, FQ: 87.5, arriostradaCentro: true },
+  },
+  {
+    id: "viga-momentos-apoyo", ref: "SX011", tipo: "viga_momentos_apoyo", tema: "Vigas",
+    titulo: "Viga sin arriostrar con momentos en los apoyos",
+    enunciado: "Viga IPE 500 de S355 y 9,8 m, arriostrada solo en los apoyos, sin carga en el vano (se desprecia el peso propio). Momentos en A: permanente 5 kNm y sobrecarga 55 kNm; en B, en el mismo sentido de giro: 5 y 35,2 kNm. Comprueba el pandeo lateral con el método simplificado.",
+    datos: { perfil: "IPE 500", acero: "S355", L: 9.8, MGA: 5, MQA: 55, MGB: 5, MQB: 35.2 },
+  },
 ];

@@ -679,7 +679,7 @@ function esquema(tipo, d) {
     s += cota(xR + 70, yC, xR + 70, yb, `h = ${fmt(d.h, 2)} m`);
     s += `<text class="dimtxt" x="${xL + 12}" y="${yA + 20}">α = ${fmt(d.alfa, 1)}°</text>`;
     s += `<text class="dimtxt" x="${xC}" y="20" text-anchor="middle">Cargas de viento por pórtico [kN/m], s = ${fmt(d.s, 2)} m, c<tspan font-size="9" dy="3">pi</tspan><tspan dy="-3"> = ${fmt(d.cpi, 1)}</tspan></text>`;
-  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta", "viga_fuego", "pilar_fuego", "curva_parametrica", "viga_fuego_vuelco", "viga_cajon_fuego", "losa_mixta_fuego", "viga_embebida_fuego", "pilar_embebido_fuego", "tubo_relleno_fuego", "pilar_tubo", "pilar_tubo_fuego", "subgrado_acero", "estabilidad_portico"].includes(tipo)) {
+  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta", "viga_fuego", "pilar_fuego", "curva_parametrica", "viga_fuego_vuelco", "viga_cajon_fuego", "losa_mixta_fuego", "viga_embebida_fuego", "pilar_embebido_fuego", "tubo_relleno_fuego", "pilar_tubo", "pilar_tubo_fuego", "subgrado_acero", "estabilidad_portico", "viga_puntual", "viga_momentos_apoyo"].includes(tipo)) {
     const x0 = 40, x1 = 400, yb = 170;
     const n = 14;
     for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n; s += flecha(x, yb - 55, x, yb - 6); }
@@ -1239,6 +1239,27 @@ function esquema(tipo, d) {
       r.plantas.forEach((p, i) => { s += `<text class="dimtxt" x="${tx}" y="${96 + i * 22}">planta ${p.planta}: α = ${fmt(p.alfa, 1)}</text>`; });
       const yy = 96 + r.plantas.length * 22 + 14; s += `<text class="cargatxt" x="${tx}" y="${yy}">α<tspan font-size="9" dy="3">cr</tspan><tspan dy="-3"> = ${fmt(r.alfaCr, 2)}</tspan></text><text class="dimtxt" x="${tx}" y="${yy + 20}">${r.alfaCr >= 10 ? "1.er orden vale" : "hace falta 2.º orden"}</text><text class="dimtxt" x="${tx}" y="${yy + 40}" fill="var(--accent)">- - modo de pandeo</text>`;
     }
+  } else if (tipo === "viga_puntual" || tipo === "viga_momentos_apoyo") {
+    const x0 = 40, x1 = 380, yb = 130, xm = (x0 + x1) / 2;
+    s += `<line class="barra" x1="${x0}" y1="${yb}" x2="${x1}" y2="${yb}"/>` + apoyoArt(x0, yb + 4) + apoyoArt(x1, yb + 4);
+    s += cota(x0, yb + 82, x1, yb + 82, `L = ${fmt(d.L, 2)} m`);
+    const arr = (x) => `<g stroke="var(--ok)" stroke-width="2" fill="none"><path d="M${x - 7} ${yb - 7} l14 14 M${x + 7} ${yb - 7} l-14 14"/></g>`;
+    s += arr(x0) + arr(x1);
+    if (tipo === "viga_puntual") {
+      s += flecha(xm, yb - 70, xm, yb - 4) + `<text class="cargatxt" x="${xm + 8}" y="${yb - 60}">F<tspan font-size="9" dy="3">G</tspan><tspan dy="-3"> = ${fmt(d.FG, 1)} kN · F</tspan><tspan font-size="9" dy="3">Q</tspan><tspan dy="-3"> = ${fmt(d.FQ, 1)} kN</tspan></text>`;
+      if (d.arriostradaCentro) s += arr(xm);
+      const MEd = 1.35 * 9.81e-3 * (() => { try { return perfil(d.perfil).masa; } catch { return 0; } })() * d.L ** 2 / 8 + (1.35 * d.FG + 1.5 * d.FQ) * d.L / 4;
+      s += `<path d="M${x0} ${yb + 6} L${xm} ${yb + 44} L${x1} ${yb + 6}" fill="var(--accent)" opacity=".15" stroke="var(--accent)"/><text class="dimtxt" x="${xm + 6}" y="${yb + 42}">M<tspan font-size="8" dy="3">Ed</tspan><tspan dy="-3"> = ${fmt(MEd, 0)} kNm</tspan></text>`;
+      s += `<text class="dimtxt" x="${x0}" y="${yb + 110}">✕ arriostramiento lateral: apoyos${d.arriostradaCentro ? " y centro (L<tspan font-size=\"8\" dy=\"3\">c</tspan><tspan dy=\"-3\"> = " + fmt(d.L / 2, 2) + " m)</tspan>" : ""}</text>`;
+    } else {
+      const MA = 1.35 * d.MGA + 1.5 * d.MQA, MB = 1.35 * d.MGB + 1.5 * d.MQB, mx = Math.max(Math.abs(MA), Math.abs(MB), 1), k = 40 / mx;
+      s += `<path d="M${x0} ${yb + 6} L${x0} ${yb + 6 + MA * k} L${x1} ${yb + 6 - MB * k} L${x1} ${yb + 6} Z" fill="var(--accent)" opacity=".15" stroke="var(--accent)"/>`;
+      s += `<text class="dimtxt" x="${x0 + 4}" y="${yb + 6 + MA * k + 14}">M<tspan font-size="8" dy="3">A</tspan><tspan dy="-3"> = ${fmt(MA, 1)} kNm</tspan></text><text class="dimtxt" x="${x1 - 4}" y="${yb - MB * k - 2}" text-anchor="end">M<tspan font-size="8" dy="3">B</tspan><tspan dy="-3"> = ${fmt(MB, 1)} kNm</tspan></text>`;
+      s += `<path d="M${x0 - 22} ${yb - 20} a22 22 0 0 0 0 40" fill="none" stroke="#d9480f" stroke-width="1.6"/><path d="M${x1 + 22} ${yb - 20} a22 22 0 0 1 0 40" fill="none" stroke="#d9480f" stroke-width="1.6"/>`;
+      s += `<text class="dimtxt" x="${x0}" y="${yb + 110}">✕ arriostramiento lateral solo en los apoyos · ψ = ${fmt(Math.min(Math.abs(MA), Math.abs(MB)) / mx, 3)}</text>`;
+    }
+    s += `<text class="dimtxt" x="${x0}" y="${yb + 132}">${esc(d.perfil)} · ${esc(d.acero)}</text>`;
+    s += seccionI(d.perfil, 490, 160, 0.32);
   } else if (tipo === "pilar_esquina_sea") {
     const x = 170, top = 50, bot = 280, qy = 1.5 * d.wy * d.by, qz = 1.5 * d.wz * d.bz;
     s += `<line class="barra" x1="${x}" y1="${top}" x2="${x}" y2="${bot}"/>` + apoyoArt(x, top, false);

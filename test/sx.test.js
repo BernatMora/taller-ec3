@@ -683,3 +683,15 @@ test("Pórticos: SX006 y SX008 (αcr)", async () => {
   cerca(r.imp.phi, 3.09e-3, 0.003); cerca(r.Himp[1] / 1e3, 3.55, 0.005); cerca(r.Himp[0] / 1e3, 4.64, 0.005);
   cerca(r.plantas[0].alfa, 15.66, 0.02); cerca(r.plantas[1].alfa, 8.79, 0.015); cerca(r.alfaCr, 7.51, 0.02);
 });
+
+test("Vigas: SX007 carga puntual arriostrada y SX011 momentos en apoyos", async () => {
+  const { TIPOS } = await import("../src/pasos.js");
+  const v = (t, d) => Object.fromEntries(TIPOS[t].pasos(d).map((s) => [s.titulo, s.valor]));
+  let r = v("viga_puntual", { perfil: "IPEA 600", acero: "S355", L: 10, FG: 147, FQ: 87.5, arriostradaCentro: true });
+  cerca(r["Momento máximo de cálculo"], 842.13, 0.002); cerca(r["Momento crítico de pandeo lateral"], 1590, 0.005);
+  cerca(r["Coeficiente de reducción χLT"], 0.740, 0.005); cerca(r["Factor f de distribución de momentos"], 0.876, 0.003);
+  cerca(r["Resistencia a pandeo lateral"], 942.22, 0.005); cerca(r["Resistencia plástica a cortante"], 1437, 0.002); cerca(r["Flecha con G + Q"], 28.85, 0.003); cerca(r["Flecha con Q"], 10.47, 0.003);
+  r = v("viga_momentos_apoyo", { perfil: "IPE 500", acero: "S355", L: 9.8, MGA: 5, MQA: 55, MGB: 5, MQB: 35.2 });
+  cerca(r["Momento de cálculo en A"], 89.3, 0.002); cerca(r["Relación de momentos"], 0.666, 0.002); cerca(r["Esbeltez a pandeo lateral"], 2.675, 0.005);
+  cerca(r["Coeficiente de reducción χLT"], 0.140, 0.01); cerca(r["Resistencia a pandeo lateral"], 109, 0.01);
+});
