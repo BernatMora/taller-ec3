@@ -258,3 +258,42 @@ export function losaMixtaFuego(d) {
   const MfiRd = Mnerv / (paso / 1000);
   return { qd, MEd, eta, MfiEd, ArL, phi, ti, tInf, tAlma, tSup, zz, tBar, Abar, partes, Ztot, paso, zpl, Mnerv, MfiRd };
 }
+
+// Viga mixta con perfil parcialmente embebido, EN 1994-1-2 Anexo F (SX038)
+const F1 = { 30: 10, 60: 20, 90: 30, 120: 40, 180: 55 };
+const F2 = { 30: 0, 60: 10, 90: 30, 120: 40, 180: 60 };
+const F3 = { 30: [3600, 0, 20], 60: [9500, 0, 30], 90: [14000, 75000, 40], 120: [23000, 110000, 45], 180: [35000, 250000, 55] };
+const F4 = { 30: [1.12, 84, 22, 0.5, 0.8], 60: [0.21, 26, 24, 0.12, 0.4], 90: [0.12, 17, 38, 0.06, 0.12], 120: [0.1, 15, 40, 0.05, 0.1], 180: [0.03, 3, 50, 0.03, 0.06] };
+const F5 = { 30: [0.062, 0.16, 0.126], 60: [0.034, -0.04, 0.101], 90: [0.026, -0.154, 0.09], 120: [0.026, -0.284, 0.082], 180: [0.024, -0.562, 0.076] };
+export const MINIMOS_F = { 30: [60, 120, 17500], 60: [80, 150, 24000], 90: [100, 170, 35000], 120: [120, 200, 50000], 180: [150, 250, 80000] };
+export function vigaEmbebidaFuego(p, d) {
+  const { fy, hc, beff, hpRe = 0, As, fys, u1, us1, bc, fc, L, gk, qk, psi, tiempo: R } = d;
+  const h = p.h, b = p.b, ew = p.tw, ef = p.tf;
+  const MfiEd = (gk + psi * qk) * L ** 2 / 8;
+  const [hcMin, hMin, AMin] = MINIMOS_F[R];
+  const okMin = hc >= hcMin && h >= hMin && Math.min(b, bc) >= hMin && h * Math.min(b, bc) >= AMin;
+  const hch = hc - Math.max(F1[R], hpRe);
+  const bfi = ef / 2 + F2[R] + (b - bc) / 2, bfiu = b - 2 * bfi;
+  const [a1, a2, hlMin] = F3[R];
+  const hl = Math.max(a1 / bc + a2 * ew / (bc * h), hlMin);
+  const a0 = 0.018 * ef + 0.7;
+  const [c1, c2, c3, kaMin, kaMax] = F4[R];
+  const ka0 = (c1 - c2 / bc + h / (c3 * bc)) * a0, ka = Math.min(kaMax, Math.max(kaMin, ka0));
+  const Am = 2 * h + bc, V = h * bc;
+  const u = 1 / (1 / u1 + 1 / us1 + 1 / (bc - ew - us1));
+  const [a3, a4, a5] = F5[R];
+  const kr0 = (u * a3 + a4) * a5 / Math.sqrt(Am / V), kr = Math.min(1, Math.max(0.1, kr0));
+  const hh = h - 2 * ef - hl;
+  const Cc = beff * hch * 0.85 * fc / 1e3;
+  const T = {
+    fu: bfiu * ef * fy / 1e3, wu: ew * hh * fy / 1e3, wl: ew * hl * (1 + ka) / 2 * fy / 1e3,
+    fl: b * ef * ka * fy / 1e3, r: As * kr * fys / 1e3,
+  };
+  const sumT = T.fu + T.wu + T.wl + T.fl + T.r;
+  const enLosa = Cc >= sumT;
+  const zpl = Math.min(sumT, Cc) * 1e3 / (0.85 * fc * beff), zc = zpl / 2;
+  const zwl = hl * (2 * ka + 1) / (3 * (ka + 1));
+  const z = { fu: hc + ef / 2 - zc, wu: hc + ef + hh / 2 - zc, wl: hc + ef + hh + zwl - zc, fl: hc + h - ef / 2 - zc, r: hc + h - ef - u1 - zc };
+  const MfiRd = (T.fu * z.fu + T.wu * z.wu + T.wl * z.wl + T.fl * z.fl + T.r * z.r) / 1e3;
+  return { MfiEd, okMin, hcMin, hMin, AMin, hch, bfi, bfiu, hl, a0, ka0, ka, Am, V, u, kr0, kr, hh, Cc, T, sumT, enLosa, zpl, zc, zwl, z, MfiRd };
+}

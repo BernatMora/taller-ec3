@@ -258,4 +258,10 @@ export const EJERCICIOS = [
     enunciado: "Losa mixta de 140 mm biapoyada con 4,80 m de luz, en un centro comercial (ψ₂ = 0,6). Chapa de perfil reentrante (h₂ = 51 mm, l₁ = 115, l₂ = 140, l₃ = 38 mm, f<sub>yp</sub> = 350 N/mm²) y hormigón C25/30. Cargas: 4,62 kN/m² permanentes (chapa, hormigón y acabados) y 5 kN/m² de uso. Para alcanzar R90 se añade una barra Ø10 B500 en cada nervio. Comprueba aislamiento y capacidad portante.",
     datos: { tiempo: "90", L: 4.8, g: 4.62, q: 5, psi: 0.6, ht: 140, h1: 89, h2: 51, l1: 115, l2: 140, l3: 38, fyp: 350, Ainf: 120.4, Aalma: 90.4, Asup: 32.7, phiBar: 10, fyBar: 500, u1: 70, u2: 70, u3: 61, alfa: 104, fc: 25 },
   },
+  {
+    id: "viga-embebida-fuego", ref: "SX038", tipo: "viga_embebida_fuego", tema: "Resistencia al fuego",
+    titulo: "Viga mixta con IPE 500 parcialmente embebido, R90",
+    enunciado: "Viga de almacén biapoyada de 12 m: IPE 500 de S355 con el hueco entre alas relleno de hormigón C25/30 y 2 Ø32 B500 (u₁ = 110 mm, u<sub>s1</sub> = 60 mm), bajo una losa mixta de 160 mm con chapa reentrante de 51 mm (b<sub>eff</sub> = 3 m). Cargas: 21 kN/m permanentes y 30 kN/m de uso (ψ₂ = 0,8). Comprueba R90 sin protección adicional.",
+    datos: { tiempo: "90", perfil: "IPE 500", acero: "S355", L: 12, gk: 21, qk: 30, psi: 0.8, hc: 160, beff: 3000, hpRe: 51, fc: 25, bc: 200, As: 1410, fys: 500, u1: 110, us1: 60 },
+  },
 ];

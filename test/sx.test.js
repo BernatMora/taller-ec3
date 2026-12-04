@@ -617,3 +617,11 @@ test("Fuego: SX037 losa mixta (EN 1994-1-2 Anexo D)", async () => {
   cerca(r.partes[0].k, 0.038, 0.02); cerca(r.partes[1].k, 0.081, 0.02); cerca(r.partes[2].k, 0.344, 0.01); cerca(r.partes[3].k, 0.93, 0.005);
   cerca(r.zpl, 13.79, 0.01); cerca(r.Mnerv, 3.42, 0.01); cerca(r.MfiRd, 22.51, 0.01);
 });
+
+test("Fuego: SX038 viga parcialmente embebida (Anexo F)", async () => {
+  const f = await import("../src/fuego.js");
+  const r = f.vigaEmbebidaFuego(perfil("IPE 500"), { fy: 355, hc: 160, beff: 3000, hpRe: 51, As: 1410, fys: 500, u1: 110, us1: 60, bc: 200, fc: 25, L: 12, gk: 21, qk: 30, psi: 0.8, tiempo: 90 });
+  cerca(r.MfiEd, 810, 0.001); cerca(r.hch, 109, 0.001); cerca(r.bfiu, 124, 0.001); cerca(r.hl, 77.7, 0.002); cerca(r.ka, 0.1, 0.01);
+  cerca(r.u, 29.88, 0.001); cerca(r.kr, 0.51, 0.01); cerca(r.Cc, 6948.8, 0.001); cerca(r.zpl, 43.1, 0.005); cerca(r.MfiRd, 942.7, 0.002);
+  assert.ok(r.okMin && r.enLosa);
+});

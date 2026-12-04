@@ -2269,3 +2269,45 @@ TIPOS.losa_mixta_fuego = {
     ];
   },
 };
+
+TIPOS.viga_embebida_fuego = {
+  nombre: "Viga mixta con perfil parcialmente embebido en incendio (EN 1994-1-2 Anexo F)",
+  norma: "EN 1994-1-2 §4.3.4.3 y Anexo F · γ<sub>M,fi</sub> = 1,0",
+  campos: [
+    { k: "tiempo", t: "lista", n: "Resistencia exigida", op: ["30", "60", "90", "120", "180"] },
+    { k: "perfil", t: "perfil", n: "Perfil" }, { k: "acero", t: "acero", n: "Acero del perfil" },
+    { k: "L", t: "num", n: "Luz (biapoyada)", u: "m" }, { k: "gk", t: "num", n: "Carga permanente gk", u: "kN/m" },
+    { k: "qk", t: "num", n: "Carga variable qk", u: "kN/m" }, { k: "psi", t: "num", n: "ψ₂ (almacén 0,8)", u: "" },
+    { k: "hc", t: "num", n: "Canto de la losa hc", u: "mm" }, { k: "beff", t: "num", n: "Ancho eficaz de la losa", u: "mm" },
+    { k: "hpRe", t: "num", n: "Canto de la chapa si es de perfil reentrante (0 si no)", u: "mm" },
+    { k: "fc", t: "num", n: "Hormigón fck", u: "N/mm²" }, { k: "bc", t: "num", n: "Ancho del hormigón entre alas bc", u: "mm" },
+    { k: "As", t: "num", n: "Armadura del embebido: área total", u: "mm²" }, { k: "fys", t: "num", n: "Armadura: límite elástico", u: "N/mm²" },
+    { k: "u1", t: "num", n: "Armadura: distancia u1 al ala inferior", u: "mm" }, { k: "us1", t: "num", n: "Armadura: distancia us1 al borde del hormigón", u: "mm" },
+  ],
+  pasos(d0) {
+    const d = { ...d0, tiempo: Number(d0.tiempo) }, p = perfil(d.perfil), m = ec3.acero(d.acero, p.tf), r = fg.vigaEmbebidaFuego(p, { ...d, fy: m.fy });
+    const ok = (x) => (x ? "CUMPLE" : "NO CUMPLE"), R = d.tiempo;
+    return [
+      num({ titulo: "Momento de cálculo en incendio", simbolo: "M<sub>fi,d</sub>", unidad: "kNm", valor: r.MfiEd, dec: 1,
+        formula: "M<sub>fi,d</sub> = (g<sub>k</sub> + ψ₂q<sub>k</sub>)·L²/8", sustitucion: `(${d.gk} + ${d.psi}·${d.qk})·${d.L}²/8 = ${fmt(r.MfiEd, 1)} kNm`, ref: "EN 1991-1-2 §4.3" }),
+      info({ titulo: "Dimensiones mínimas para usar el método", simbolo: "h·b<sub>c</sub>", unidad: "mm²", valor: p.h * Math.min(p.b, d.bc), dec: 0,
+        formula: `R${R}: h<sub>c</sub> ≥ ${r.hcMin} ; h y b<sub>c</sub> ≥ ${r.hMin} ; h·b<sub>c</sub> ≥ ${r.AMin} mm² (Tablas 4.8 y F.8)`, sustitucion: `h<sub>c</sub> = ${d.hc} ; h = ${p.h} ; b<sub>c</sub> = ${Math.min(p.b, d.bc)} ; h·b<sub>c</sub> = ${fmt(p.h * Math.min(p.b, d.bc), 0)} → ${r.okMin ? "se puede aplicar" : "NO se puede aplicar este método"}` }),
+      num({ titulo: "Canto útil de la losa en incendio", simbolo: "h<sub>c,h</sub>", unidad: "mm", valor: r.hch, dec: 0,
+        formula: "h<sub>c,h</sub> = h<sub>c</sub> − máx(h<sub>c,fi</sub> ; h<sub>p</sub> si la chapa es reentrante) (Tabla F.1)", sustitucion: `${d.hc} − máx(${({ 30: 10, 60: 20, 90: 30, 120: 40, 180: 55 })[R]} ; ${d.hpRe}) = ${fmt(r.hch, 0)} mm`, ref: "EN 1994-1-2 F.1" }),
+      num({ titulo: "Ancho útil del ala superior", simbolo: "b<sub>fi,u</sub>", unidad: "mm", valor: r.bfiu, dec: 1,
+        formula: "b<sub>fi</sub> = e<sub>f</sub>/2 + Δ(R) + (b − b<sub>c</sub>)/2 ; b<sub>fi,u</sub> = b − 2b<sub>fi</sub> (Tabla F.2)", sustitucion: `b<sub>fi</sub> = ${fmt(r.bfi, 1)} → ${fmt(r.bfiu, 1)} mm` }),
+      num({ titulo: "Altura de la parte inferior del alma", simbolo: "h<sub>l</sub>", unidad: "mm", valor: r.hl, dec: 1,
+        formula: "h<sub>l</sub> = a₁/b<sub>c</sub> + a₂e<sub>w</sub>/(b<sub>c</sub>h) ≥ h<sub>l,mín</sub> (Tabla F.3)", sustitucion: `${fmt(r.hl, 1)} mm ; por encima de ella el alma conserva f<sub>y</sub>`,
+        nota: "En esa franja el límite elástico baja linealmente desde f<sub>y</sub> hasta k<sub>a</sub>f<sub>y</sub> en el ala inferior." }),
+      num({ titulo: "Reducción del ala inferior", simbolo: "k<sub>a</sub>", unidad: "", valor: r.ka, dec: 3,
+        formula: "a₀ = 0,018e<sub>f</sub> + 0,7 ; k<sub>a</sub> = (c₁ − c₂/b<sub>c</sub> + h/(c₃b<sub>c</sub>))·a₀ entre límites (Tabla F.4)", sustitucion: `a₀ = ${fmt(r.a0, 3)} → ${fmt(r.ka0, 3)} → k<sub>a</sub> = ${fmt(r.ka, 3)}`,
+        nota: "El ala inferior, expuesta directamente, conserva solo una pequeña fracción de su resistencia." }),
+      num({ titulo: "Reducción de las barras del embebido", simbolo: "k<sub>r</sub>", unidad: "", valor: r.kr, dec: 3,
+        formula: "u = 1/(1/u₁ + 1/u<sub>s1</sub> + 1/(b<sub>c</sub> − e<sub>w</sub> − u<sub>s1</sub>)) ; k<sub>r</sub> = (u·a₃ + a₄)a₅/√(A<sub>m</sub>/V) (Tabla F.5)", sustitucion: `u = ${fmt(r.u, 2)} mm ; A<sub>m</sub>/V = ${fmt(r.Am / r.V * 1000, 1)} m⁻¹ → k<sub>r</sub> = ${fmt(r.kr, 3)}` }),
+      num({ titulo: "Suma de tracciones del acero", simbolo: "ΣT", unidad: "kN", valor: r.sumT, dec: 1,
+        formula: "T = ala sup. + alma sup. + alma inf. (media (1 + k<sub>a</sub>)/2) + ala inf. (k<sub>a</sub>) + barras (k<sub>r</sub>)", sustitucion: `${fmt(r.T.fu, 1)} + ${fmt(r.T.wu, 1)} + ${fmt(r.T.wl, 1)} + ${fmt(r.T.fl, 1)} + ${fmt(r.T.r, 1)} = ${fmt(r.sumT, 1)} kN ; losa C<sub>c</sub> = ${fmt(r.Cc, 0)} kN → eje neutro ${r.enLosa ? "en la losa" : "en el perfil (la ficha lo simplifica)"}` }),
+      num({ titulo: "Momento resistente en incendio", simbolo: "M<sub>fi,Rd</sub>", unidad: "kNm", valor: r.MfiRd, dec: 1,
+        formula: "z<sub>pl</sub> = ΣT/(0,85f<sub>c</sub>b<sub>eff</sub>) ; M = ΣT<sub>i</sub>·z<sub>i</sub> (brazos desde el centro del bloque comprimido)", sustitucion: `z<sub>pl</sub> = ${fmt(r.zpl, 1)} mm → M<sub>fi,Rd</sub> = ${fmt(r.MfiRd, 1)} ; M<sub>fi,d</sub> = ${fmt(r.MfiEd, 1)} → ${ok(r.okMin && r.MfiEd <= r.MfiRd)}`, ref: "EN 1994-1-2 F.1" }),
+    ];
+  },
+};
