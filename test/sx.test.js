@@ -625,3 +625,12 @@ test("Fuego: SX038 viga parcialmente embebida (Anexo F)", async () => {
   cerca(r.u, 29.88, 0.001); cerca(r.kr, 0.51, 0.01); cerca(r.Cc, 6948.8, 0.001); cerca(r.zpl, 43.1, 0.005); cerca(r.MfiRd, 942.7, 0.002);
   assert.ok(r.okMin && r.enLosa);
 });
+
+test("Fuego: SX039 pilar parcialmente embebido (Anexo G)", async () => {
+  const f = await import("../src/fuego.js");
+  const r = f.pilarEmbebidoFuego(perfil("HEB 300"), { fy: 235, nBar: 4, phiBar: 25, fs: 500, u1: 50, u2: 50, fc: 25, L: 4, kL: 0.5, Gk: 960, Qk: 612.5, psi: 0.3, tiempo: 60 });
+  cerca(r.NfiEd, 1143.8, 0.001); cerca(r.AmV, 13.3, 0.005); cerca(r.tf, 807, 0.002); cerca(r.kyf, 0.107, 0.01); cerca(r.Nf, 286.7, 0.01);
+  cerca(r.hwfi, 30.4, 0.003); cerca(r.Nw, 399.3, 0.002); cerca(r.tc, 336, 0.002); cerca(r.kc, 0.814, 0.002); cerca(r.Nc, 1017.3, 0.002);
+  cerca(r.EIc, 9.09e8, 0.003); cerca(r.Ns, 956.5, 0.003); cerca(r.Npl, 2659.8, 0.002); cerca(r.EIeff, 4.7e9, 0.005);
+  cerca(r.lam, 0.48, 0.005); cerca(r.NfiRd, 2287.4, 0.01); assert.ok(r.okApl);
+});

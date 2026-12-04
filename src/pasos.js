@@ -2311,3 +2311,45 @@ TIPOS.viga_embebida_fuego = {
     ];
   },
 };
+
+TIPOS.pilar_embebido_fuego = {
+  nombre: "Pilar mixto con perfil parcialmente embebido en incendio (EN 1994-1-2 Anexo G)",
+  norma: "EN 1994-1-2 §4.3.5 y Anexo G · pandeo respecto al eje débil · curva c",
+  campos: [
+    { k: "tiempo", t: "lista", n: "Resistencia exigida", op: ["30", "60", "90", "120"] },
+    { k: "perfil", t: "perfil", n: "Perfil (HEB, HEM…)" }, { k: "acero", t: "acero", n: "Acero" },
+    { k: "L", t: "num", n: "Altura de la planta", u: "m" }, { k: "kL", t: "lista", n: "Lθ/L (0,5 planta intermedia, 0,7 última)", op: ["0.5", "0.7"] },
+    { k: "Gk", t: "num", n: "Axil permanente Gk", u: "kN" }, { k: "Qk", t: "num", n: "Axil variable Qk", u: "kN" }, { k: "psi", t: "num", n: "ψ₂ (oficinas 0,3)", u: "" },
+    { k: "fc", t: "num", n: "Hormigón fck", u: "N/mm²" },
+    { k: "nBar", t: "num", n: "Número de barras", u: "" }, { k: "phiBar", t: "num", n: "Diámetro de las barras", u: "mm" }, { k: "fs", t: "num", n: "Límite elástico de las barras", u: "N/mm²" },
+    { k: "u1", t: "num", n: "Barra: distancia u1 al ala", u: "mm" }, { k: "u2", t: "num", n: "Barra: distancia u2 al borde del hormigón", u: "mm" },
+  ],
+  pasos(d0) {
+    const d = { ...d0, tiempo: Number(d0.tiempo), kL: Number(d0.kL) }, p = perfil(d.perfil), m = ec3.acero(d.acero, p.tf), r = fg.pilarEmbebidoFuego(p, { ...d, fy: m.fy });
+    const ok = (x) => (x ? "CUMPLE" : "NO CUMPLE"), R = d.tiempo;
+    return [
+      num({ titulo: "Axil en situación de incendio", simbolo: "N<sub>fi,d</sub>", unidad: "kN", valor: r.NfiEd, dec: 1,
+        formula: "N<sub>fi,d</sub> = G<sub>k</sub> + ψ₂Q<sub>k</sub>", sustitucion: `${d.Gk} + ${d.psi}·${d.Qk} = ${fmt(r.NfiEd, 1)} kN`, ref: "EN 1991-1-2 §4.3" }),
+      info({ titulo: "Campo de aplicación del método", simbolo: "A<sub>s</sub>/(A<sub>c</sub> + A<sub>s</sub>)", unidad: "%", valor: r.rho * 100, dec: 2,
+        formula: "l<sub>θ</sub> ≤ 13,5b ; 230 ≤ h, b ≤ 1100 mm ; 1 % ≤ cuantía ≤ 6 % ; R ≤ 120", sustitucion: `l<sub>θ</sub> = ${fmt(r.lth, 0)} mm ; cuantía ${fmt(r.rho * 100, 2)} % → ${r.okApl ? "se puede aplicar" : "NO se puede aplicar"}`, ref: "EN 1994-1-2 G.6(5)" }),
+      num({ titulo: "Alas: temperatura media", simbolo: "θ<sub>f,t</sub>", unidad: "°C", valor: r.tf, dec: 0,
+        formula: "A<sub>m</sub>/V = 2(h + b)/(hb) ; θ<sub>f</sub> = θ<sub>o,t</sub> + k<sub>t</sub>·A<sub>m</sub>/V (Tabla G.1)", sustitucion: `A<sub>m</sub>/V = ${fmt(r.AmV, 1)} m⁻¹ → θ<sub>f</sub> = ${fmt(r.tf, 0)} °C → k<sub>y</sub> = ${fmt(r.kyf, 3)} ; k<sub>E</sub> = ${fmt(r.kEf, 3)}`, ref: "EN 1994-1-2 G.2",
+        nota: "Las alas son lo único del pilar que ve el fuego directamente: llegan a unos 800 °C y apenas aportan." }),
+      num({ titulo: "Aporte de las alas", simbolo: "N<sub>fi,pl,f</sub>", unidad: "kN", valor: r.Nf, dec: 1,
+        formula: "N = 2b·e<sub>f</sub>·k<sub>y,θ</sub>f<sub>y</sub> ; (EI)<sub>f</sub> = k<sub>E,θ</sub>E<sub>a</sub>e<sub>f</sub>b³/6", sustitucion: `${fmt(r.Nf, 1)} kN ; (EI)<sub>f</sub> = ${fmt(r.EIf / 1e9, 3)}·10⁹ kNmm²` }),
+      num({ titulo: "Aporte del alma", simbolo: "N<sub>fi,pl,w</sub>", unidad: "kN", valor: r.Nw, dec: 1,
+        formula: "h<sub>w,fi</sub> = 0,5(h − 2e<sub>f</sub>)(1 − √(1 − 0,16H<sub>t</sub>/h)) ; f<sub>y,w,t</sub> = f<sub>y</sub>√(1 − 0,16H<sub>t</sub>/h) (Tabla G.2)", sustitucion: `H<sub>t</sub> = ${r.Ht} → h<sub>w,fi</sub> = ${fmt(r.hwfi, 1)} mm ; f<sub>y,w,t</sub> = ${fmt(r.fyw, 1)} → ${fmt(r.Nw, 1)} kN`, ref: "EN 1994-1-2 G.3" }),
+      num({ titulo: "Aporte del hormigón", simbolo: "N<sub>fi,pl,c</sub>", unidad: "kN", valor: r.Nc, dec: 1,
+        formula: "Se descarta un borde b<sub>c,fi</sub> (Tabla G.3) ; θ<sub>c</sub> de la Tabla G.4 → k<sub>c,θ</sub> ; N = 0,86[(h − 2e<sub>f</sub> − 2b<sub>c,fi</sub>)(b − e<sub>w</sub> − 2b<sub>c,fi</sub>) − A<sub>s</sub>]k<sub>c,θ</sub>f<sub>c</sub>", sustitucion: `b<sub>c,fi</sub> = ${fmt(r.bcfi, 1)} mm ; θ<sub>c</sub> = ${fmt(r.tc, 0)} °C ; k<sub>c</sub> = ${fmt(r.kc, 3)} → ${fmt(r.Nc, 1)} kN ; E<sub>c,sec</sub> = ${fmt(r.Ecsec, 0)} N/mm²`, ref: "EN 1994-1-2 G.4" }),
+      num({ titulo: "Aporte de las barras", simbolo: "N<sub>fi,pl,s</sub>", unidad: "kN", valor: r.Ns, dec: 1,
+        formula: "u = √(u₁u₂) ; k<sub>y,t</sub> y k<sub>E,t</sub> de las Tablas G.5 y G.6 ; N = A<sub>s</sub>k<sub>y,t</sub>f<sub>s</sub>", sustitucion: `u = ${fmt(r.u, 1)} mm → k<sub>y,t</sub> = ${fmt(r.kys, 3)} ; k<sub>E,t</sub> = ${fmt(r.kEs, 3)} → ${fmt(r.Ns, 1)} kN`, ref: "EN 1994-1-2 G.5" }),
+      num({ titulo: "Rigidez eficaz en incendio", simbolo: "(EI)<sub>fi,eff,z</sub>", unidad: "10⁹ kNmm²", valor: r.EIeff / 1e9, dec: 3,
+        formula: "(EI)<sub>eff</sub> = φ<sub>f</sub>(EI)<sub>f</sub> + φ<sub>w</sub>(EI)<sub>w</sub> + φ<sub>c</sub>(EI)<sub>c</sub> + φ<sub>s</sub>(EI)<sub>s</sub> (Tabla G.7)", sustitucion: `φ = ${r.phis.join(" / ")} ; (EI)<sub>c</sub> = ${fmt(r.EIc / 1e9, 3)} ; (EI)<sub>s</sub> = ${fmt(r.EIs / 1e9, 3)} → ${fmt(r.EIeff / 1e9, 3)}·10⁹ kNmm²` }),
+      num({ titulo: "Esbeltez en incendio", simbolo: "λ̄<sub>θ</sub>", unidad: "", valor: r.lam, dec: 3,
+        formula: "N<sub>fi,pl</sub> = ΣN ; N<sub>cr</sub> = π²(EI)<sub>eff</sub>/l<sub>θ</sub>² ; λ̄<sub>θ</sub> = √(N<sub>fi,pl</sub>/N<sub>cr</sub>)", sustitucion: `N<sub>fi,pl</sub> = ${fmt(r.Npl, 1)} ; N<sub>cr</sub> = ${fmt(r.Ncr, 0)} kN → λ̄<sub>θ</sub> = ${fmt(r.lam, 3)}`, ref: "EN 1994-1-2 G.6" }),
+      num({ titulo: "Resistencia a pandeo en incendio", simbolo: "N<sub>fi,Rd,z</sub>", unidad: "kN", valor: r.NfiRd, dec: 1, tol: 0.015,
+        formula: "χ<sub>z</sub> con la curva c (α = 0,49) ; N<sub>fi,Rd</sub> = χ<sub>z</sub>N<sub>fi,pl,Rd</sub>", sustitucion: `χ<sub>z</sub> = ${fmt(r.chi, 3)} → ${fmt(r.NfiRd, 1)} ; N<sub>fi,d</sub> = ${fmt(r.NfiEd, 1)} → ${ok(r.okApl && r.NfiEd <= r.NfiRd)}`,
+        nota: "Con las tablas de la §4.2.3.3 este pilar no pasaría (pide un 4 % de armadura): el método de cálculo simple es menos conservador." }),
+    ];
+  },
+};

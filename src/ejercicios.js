@@ -264,4 +264,10 @@ export const EJERCICIOS = [
     enunciado: "Viga de almacén biapoyada de 12 m: IPE 500 de S355 con el hueco entre alas relleno de hormigón C25/30 y 2 Ø32 B500 (u₁ = 110 mm, u<sub>s1</sub> = 60 mm), bajo una losa mixta de 160 mm con chapa reentrante de 51 mm (b<sub>eff</sub> = 3 m). Cargas: 21 kN/m permanentes y 30 kN/m de uso (ψ₂ = 0,8). Comprueba R90 sin protección adicional.",
     datos: { tiempo: "90", perfil: "IPE 500", acero: "S355", L: 12, gk: 21, qk: 30, psi: 0.8, hc: 160, beff: 3000, hpRe: 51, fc: 25, bc: 200, As: 1410, fys: 500, u1: 110, us1: 60 },
   },
+  {
+    id: "pilar-embebido-fuego", ref: "SX039", tipo: "pilar_embebido_fuego", tema: "Resistencia al fuego",
+    titulo: "Pilar mixto HEB 300 parcialmente embebido, R60",
+    enunciado: "Pilar continuo de oficinas en un pórtico arriostrado, con 4 m entre forjados: HEB 300 de S235 con el hueco entre alas relleno de hormigón C25/30 y 4 Ø25 B500 a 50 mm de las alas y del borde. Axil: 960 kN permanentes y 612,5 kN variables (ψ₂ = 0,3). Comprueba R60; en incendio l<sub>θ</sub> = 0,5L.",
+    datos: { tiempo: "60", perfil: "HEB 300", acero: "S235", L: 4, kL: "0.5", Gk: 960, Qk: 612.5, psi: 0.3, fc: 25, nBar: 4, phiBar: 25, fs: 500, u1: 50, u2: 50 },
+  },
 ];

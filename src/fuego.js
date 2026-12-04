@@ -297,3 +297,47 @@ export function vigaEmbebidaFuego(p, d) {
   const MfiRd = (T.fu * z.fu + T.wu * z.wu + T.wl * z.wl + T.fl * z.fl + T.r * z.r) / 1e3;
   return { MfiEd, okMin, hcMin, hMin, AMin, hch, bfi, bfiu, hl, a0, ka0, ka, Am, V, u, kr0, kr, hh, Cc, T, sumT, enLosa, zpl, zc, zwl, z, MfiRd };
 }
+
+// Pilar mixto con perfil parcialmente embebido, EN 1994-1-2 Anexo G (SX039). Pandeo respecto al eje débil.
+const interpTab = (tab, x) => {
+  if (x <= tab[0][0]) return tab[0][1];
+  for (let i = 1; i < tab.length; i++) if (x <= tab[i][0]) { const [a, b] = [tab[i - 1], tab[i]]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); }
+  return tab[tab.length - 1][1];
+};
+const G1 = { 30: [550, 9.65], 60: [680, 9.55], 90: [805, 6.15], 120: [900, 4.65] };
+const G2 = { 30: 350, 60: 770, 90: 1100, 120: 1250 };
+const G4 = { 30: [[4, 136], [23, 300], [46, 400]], 60: [[4, 214], [9, 300], [21, 400], [50, 600]], 90: [[4, 256], [6, 300], [13, 400], [33, 600], [54, 800]], 120: [[4, 265], [5, 300], [9, 400], [23, 600], [38, 800], [41, 900], [43, 1000]] };
+const G5 = { 30: [1, 1, 1, 1, 1], 60: [0.789, 0.883, 0.976, 1, 1], 90: [0.314, 0.434, 0.572, 0.696, 0.822], 120: [0.17, 0.223, 0.288, 0.367, 0.436] };
+const G6 = { 30: [0.83, 0.865, 0.888, 0.914, 0.935], 60: [0.604, 0.647, 0.689, 0.729, 0.763], 90: [0.193, 0.283, 0.406, 0.522, 0.619], 120: [0.11, 0.128, 0.173, 0.233, 0.285] };
+const G7 = { 30: [1, 1, 0.8, 1], 60: [0.9, 1, 0.8, 0.9], 90: [0.8, 1, 0.8, 0.8], 120: [1, 1, 0.8, 1] };
+const KC33 = [[20, 1], [100, 0.95], [200, 0.9], [300, 0.85], [400, 0.75], [500, 0.6], [600, 0.45], [700, 0.3], [800, 0.15], [900, 0.08], [1000, 0.04], [1100, 0.01], [1200, 0]];
+const ECU33 = [[20, 2.5], [100, 4], [200, 5.5], [300, 7], [400, 10], [500, 15], [600, 25], [1200, 25]];
+export function pilarEmbebidoFuego(p, d) {
+  const { fy, nBar, phiBar, fs, u1, u2, fc, L, kL, Gk, Qk, psi, tiempo: R } = d;
+  const h = p.h, b = p.b, ew = p.tw, ef = p.tf, Ea = 210000;
+  const NfiEd = Gk + psi * Qk;
+  const As = nBar * Math.PI * phiBar ** 2 / 4, Ac = h * b - p.A - As, rho = As / (Ac + As);
+  const lth = kL * L * 1000;
+  const okApl = lth <= 13.5 * b && h >= 230 && h <= 1100 && b >= 230 && b <= 1100 && rho >= 0.01 && rho <= 0.06 && R <= 120;
+  const AmV = 2 * (h + b) / (h * b) * 1000;
+  const [th0, kt] = G1[R], tf = th0 + kt * AmV, kyf = kyTheta(tf), kEf = kETheta(tf);
+  const Nf = 2 * b * ef * kyf * fy / 1e3, EIf = kEf * Ea * ef * b ** 3 / 6 / 1e3;
+  const Ht = G2[R], fw = Math.sqrt(1 - 0.16 * Ht / h);
+  const hwfi = 0.5 * (h - 2 * ef) * (1 - fw), fyw = fy * fw;
+  const Nw = ew * (h - 2 * ef - 2 * hwfi) * fyw / 1e3, EIw = Ea * (h - 2 * ef - 2 * hwfi) * ew ** 3 / 12 / 1e3;
+  const bcfi = R === 30 ? 4 : R === 60 ? 15 : R === 90 ? 0.5 * AmV + 22.5 : 2 * AmV + 24;
+  const tc = interpTab(G4[R], AmV), kc = interpTab(KC33, tc), ecu = interpTab(ECU33, tc) / 1000, Ecsec = kc * fc / ecu;
+  const Isz = nBar * Math.PI * phiBar ** 2 / 4 * (b / 2 - u2) ** 2;
+  const Nc = 0.86 * ((h - 2 * ef - 2 * bcfi) * (b - ew - 2 * bcfi) - As) * kc * fc / 1e3;
+  const EIc = Ecsec * ((h - 2 * ef - 2 * bcfi) * ((b - 2 * bcfi) ** 3 - ew ** 3) / 12 - Isz) / 1e3;
+  const u = Math.sqrt(u1 * u2), us = [40, 45, 50, 55, 60].map((x, i) => [x, G5[R][i]]), uE = [40, 45, 50, 55, 60].map((x, i) => [x, G6[R][i]]);
+  const kys = interpTab(us, u), kEs = interpTab(uE, u);
+  const Ns = As * kys * fs / 1e3, EIs = kEs * 210000 * Isz / 1e3;
+  const Npl = Nf + Nw + Nc + Ns;
+  const [pf, pw, pc, ps] = G7[R];
+  const EIeff = pf * EIf + pw * EIw + pc * EIc + ps * EIs;
+  const Ncr = Math.PI ** 2 * EIeff / lth ** 2;
+  const lam = Math.sqrt(Npl / Ncr), phi = 0.5 * (1 + 0.49 * (lam - 0.2) + lam ** 2), chi = Math.min(1, 1 / (phi + Math.sqrt(phi ** 2 - lam ** 2)));
+  const NfiRd = chi * Npl;
+  return { NfiEd, As, Ac, rho, lth, okApl, AmV, tf, kyf, kEf, Nf, EIf, Ht, hwfi, fyw, Nw, EIw, bcfi, tc, kc, ecu, Ecsec, Isz, Nc, EIc, u, kys, kEs, Ns, EIs, Npl, phis: G7[R], EIeff, Ncr, lam, phi, chi, NfiRd };
+}
