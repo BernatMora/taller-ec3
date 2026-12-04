@@ -172,3 +172,24 @@ export function compartimento(d) {
   const okO = O >= 0.02 && O <= 0.2, okB = bm >= 100 && bm <= 2200, okQ = qtd >= 50 && qtd <= 1000;
   return { Af, At, Av, dq1, qfd, bS, bW, bm, O, G, qtd, tvent, tlim, tmax, ventilacion, Olim, Glim, x, ...c, okO, okB, okQ };
 }
+
+// Viga con carga puntual y arriostramientos en apoyos y bajo la carga; vuelco en incendio (SX048)
+import { Mcr as McrEC3 } from "./ec3.js";
+export function vigaFuegoVuelco(p, d) {
+  const { fy, L, c, Gk, Qk, psi, C1 } = d;
+  const dd = L - c, F = 1.35 * Gk + 1.5 * Qk;
+  const MEd = F * c * dd / L, VEd = F * Math.max(c, dd) / L;
+  const eta = etaFi(Gk, Qk, psi), MfiEd = eta * MEd, VfiEd = eta * VEd;
+  const Lc = Math.max(c, dd);
+  const Mcr = McrEC3(p, Lc * 1000, { C1 }).Mcr;
+  const T = temperaturaI(p, d), ky = kyTheta(T.ta), kE = kETheta(T.ta);
+  const cl = claseFuego(p, fy, "flexion");
+  const W = cl.clase <= 2 ? p.Wply : p.Wely;
+  const lLT = Math.sqrt(W * fy / (Mcr * 1e6)), lLTt = lLT * Math.sqrt(ky / kE);
+  const alfa = 0.65 * Math.sqrt(235 / fy), phi = 0.5 * (1 + alfa * lLTt + lLTt ** 2);
+  const chi = Math.min(1, 1 / (phi + Math.sqrt(phi ** 2 - lLTt ** 2)));
+  const MbfiRd = chi * W * ky * fy / 1e6;
+  const Av = Math.max(p.A - 2 * p.b * p.tf + (p.tw + 2 * p.r) * p.tf, (p.h - 2 * p.tf) * p.tw);
+  const VfiRd = ky * Av * fy / Math.sqrt(3) / 1e3;
+  return { F, MEd, VEd, eta, MfiEd, VfiEd, Lc, Mcr, ...T, ky, kE, cl, W, lLT, lLTt, alfa, phi, chi, MbfiRd, Av, VfiRd };
+}

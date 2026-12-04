@@ -240,4 +240,10 @@ export const EJERCICIOS = [
     enunciado: "La viga IPE 300 del ejercicio SX046 protegida con 10 mm de vermiculita proyectada (λ<sub>p</sub> = 0,12 W/mK, c<sub>p</sub> = 1100 J/kgK, ρ<sub>p</sub> = 550 kg/m³) y expuesta al incendio de la oficina: Γ = 5,794 y t<sub>máx</sub> = 22 min. ¿Resiste el incendio completo?",
     datos: { perfil: "IPE 300", acero: "S275", L: 7.4, gk: 4.8, qk: 7.8, psi: 0.3, continua: false, curva: "parametrica", tiempo: 60, Gamma: 5.794, tmaxP: 22, xP: 1, caras: "3", protegido: true, tipoProt: "contorno", dp: 10, lp: 0.12, cp: 1100, rhop: 550 },
   },
+  {
+    id: "viga-fuego-vuelco", ref: "SX048", tipo: "viga_fuego_vuelco", tema: "Resistencia al fuego",
+    titulo: "Viga HEA 280 con pandeo lateral, R30",
+    enunciado: "Viga HEA 280 de S235 de 7,6 m que recibe una carga puntual a 4,6 m del apoyo izquierdo (G<sub>k</sub> = 35 kN, Q<sub>k</sub> = 43 kN). Está arriostrada lateralmente en los apoyos y bajo la carga (C₁ = 1,77 en el tramo de 4,6 m) y protegida con 10 mm de vermiculita proyectada (λ<sub>p</sub> = 0,12 W/mK, c<sub>p</sub> = 1100 J/kgK, ρ<sub>p</sub> = 550 kg/m³) por sus 4 caras. Comprueba R30.",
+    datos: { perfil: "HEA 280", acero: "S235", L: 7.6, c: 4.6, Gk: 35, Qk: 43, psi: 0.3, C1: 1.77, curva: "ISO 834", tiempo: 30, Gamma: 1, tmaxP: 30, xP: 1, caras: "4", protegido: true, tipoProt: "contorno", dp: 10, lp: 0.12, cp: 1100, rhop: 550 },
+  },
 ];

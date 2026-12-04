@@ -592,3 +592,11 @@ test("Fuego paramétrico: SX042, SX045, SX047", async () => {
   const v = f.vigaFuego(perfil("IPE 300"), { fy: 275, L: 7.4, gk: 4.8, qk: 7.8, psi: 0.3, caras: 3, protegido: true, tipoProt: "contorno", dp: 10, lp: 0.12, cp: 1100, rhop: 550, curva: "parametrica", Gamma: 5.794, tmaxP: 22, tiempo: 60 });
   cerca(v.ta, 582, 0.002); cerca(v.ky, 0.525, 0.005); cerca(v.MfiRd, 106.7, 0.005); cerca(v.VfiRd, 214.1, 0.005);
 });
+
+test("Fuego: SX048 viga con pandeo lateral", async () => {
+  const f = await import("../src/fuego.js");
+  const r = f.vigaFuegoVuelco(perfil("HEA 280"), { fy: 235, L: 7.6, c: 4.6, Gk: 35, Qk: 43, psi: 0.3, C1: 1.77, protegido: true, tipoProt: "contorno", caras: 4, dp: 10, lp: 0.12, cp: 1100, rhop: 550, tiempo: 30 });
+  cerca(r.MEd, 202.8, 0.002); cerca(r.MfiEd, 87.0, 0.002); cerca(r.Mcr, 1362.7, 0.003); cerca(r.AmV, 165, 0.003);
+  cerca(r.ta, 396, 0.002); cerca(r.kE, 0.704, 0.002); assert.equal(r.cl.clase, 3); cerca(r.VfiRd, 430.6, 0.002);
+  cerca(r.MbfiRd, 167.6, 0.025); // el SX usa Wpl en la esbeltez
+});

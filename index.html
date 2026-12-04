@@ -651,7 +651,7 @@ function esquema(tipo, d) {
     s += cota(xR + 70, yC, xR + 70, yb, `h = ${fmt(d.h, 2)} m`);
     s += `<text class="dimtxt" x="${xL + 12}" y="${yA + 20}">α = ${fmt(d.alfa, 1)}°</text>`;
     s += `<text class="dimtxt" x="${xC}" y="20" text-anchor="middle">Cargas de viento por pórtico [kN/m], s = ${fmt(d.s, 2)} m, c<tspan font-size="9" dy="3">pi</tspan><tspan dy="-3"> = ${fmt(d.cpi, 1)}</tspan></text>`;
-  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta", "viga_fuego", "pilar_fuego", "curva_parametrica"].includes(tipo)) {
+  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta", "viga_fuego", "pilar_fuego", "curva_parametrica", "viga_fuego_vuelco"].includes(tipo)) {
     const x0 = 40, x1 = 400, yb = 170;
     const n = 14;
     for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n; s += flecha(x, yb - 55, x, yb - 6); }
@@ -1020,7 +1020,7 @@ function esquema(tipo, d) {
     s += dimV(sx + ancho + 12, yT, yB, `h<tspan font-size="8" dy="3">t</tspan><tspan dy="-3"> = ${d.ht}</tspan>`) + dimV(sx + ancho + 62, yP, yB, `h<tspan font-size="8" dy="3">p</tspan><tspan dy="-3"> = ${d.hp}</tspan>`);
     s += `<path class="dim" d="M${sx - 10} ${yT + d.dp * sc} H${sx + ancho + 10}" stroke-dasharray="3 3"/><text class="dimtxt" x="${sx + 4}" y="${yT + 14}">d<tspan font-size="8" dy="3">p</tspan><tspan dy="-3"> = ${d.dp} hasta el c.d.g. de la chapa</tspan></text>`;
     s += `<text class="dimtxt" x="${sx}" y="${yB + 20}">chapa t = ${d.t} mm · f<tspan font-size="8" dy="3">yp</tspan><tspan dy="-3"> = ${d.fyp} · A</tspan><tspan font-size="8" dy="3">p</tspan><tspan dy="-3"> = ${d.Ap} mm²/m · hormigón f</tspan><tspan font-size="8" dy="3">ck</tspan><tspan dy="-3"> = ${d.fck}</tspan></text>`;
-  } else if (tipo === "viga_fuego" || tipo === "pilar_fuego") {
+  } else if (tipo === "viga_fuego" || tipo === "pilar_fuego" || tipo === "viga_fuego_vuelco") {
     let p, T; try { p = perfil(d.perfil); T = fg.temperaturaI(p, { ...d, caras: Number(d.caras), curva: d.curva === "parametrica" ? "parametrica" : "iso", tiempo: Math.max(d.tiempo, 1) }); } catch { T = null; }
     if (T) {
       // Curvas temperatura-tiempo

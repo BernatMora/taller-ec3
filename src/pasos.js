@@ -2150,3 +2150,41 @@ TIPOS.curva_parametrica = {
     ];
   },
 };
+
+TIPOS.viga_fuego_vuelco = {
+  nombre: "Viga con carga puntual y pandeo lateral en situación de incendio (EN 1993-1-2)",
+  norma: NORMA_FUEGO,
+  campos: [
+    { k: "perfil", t: "perfil", n: "Perfil" }, { k: "acero", t: "acero", n: "Acero" },
+    { k: "L", t: "num", n: "Luz", u: "m" }, { k: "c", t: "num", n: "Distancia del apoyo izquierdo a la carga", u: "m" },
+    { k: "Gk", t: "num", n: "Carga puntual permanente Gk", u: "kN" }, { k: "Qk", t: "num", n: "Carga puntual variable Qk", u: "kN" },
+    { k: "psi", t: "num", n: "ψ de la variable en incendio", u: "" },
+    { k: "C1", t: "num", n: "C1 del tramo más largo entre arriostramientos", u: "" },
+    ...CAMPOS_FUEGO,
+  ],
+  pasos(d0) {
+    const d = datosFuego(d0), p = perfil(d.perfil), m = ec3.acero(d.acero, p.tf), r = fg.vigaFuegoVuelco(p, { ...d, fy: m.fy });
+    const ok = (x) => (x ? "CUMPLE" : "NO CUMPLE");
+    return [
+      num({ titulo: "Momento de cálculo en incendio", simbolo: "M<sub>fi,Ed</sub>", unidad: "kNm", valor: r.MfiEd, dec: 1,
+        formula: "M<sub>Ed</sub> = F<sub>d</sub>·c·(L − c)/L ; η<sub>fi</sub> = (G + ψQ)/(1,35G + 1,5Q) ; M<sub>fi,Ed</sub> = η<sub>fi</sub>M<sub>Ed</sub>", sustitucion: `F<sub>d</sub> = ${fmt(r.F, 1)} → M<sub>Ed</sub> = ${fmt(r.MEd, 1)} ; η<sub>fi</sub> = ${fmt(r.eta, 3)} → ${fmt(r.MfiEd, 1)} kNm ; V<sub>fi,Ed</sub> = ${fmt(r.VfiEd, 1)} kN`, ref: "EN 1993-1-2 §2.4.2" }),
+      num({ titulo: "Momento crítico del tramo sin arriostrar", simbolo: "M<sub>cr</sub>", unidad: "kNm", valor: r.Mcr, dec: 1,
+        formula: "M<sub>cr</sub> = C₁·π²EI<sub>z</sub>/L<sub>c</sub>²·√(I<sub>w</sub>/I<sub>z</sub> + L<sub>c</sub>²GI<sub>t</sub>/(π²EI<sub>z</sub>))", sustitucion: `L<sub>c</sub> = ${fmt(r.Lc, 2)} m ; C₁ = ${d.C1} → ${fmt(r.Mcr, 1)} kNm`, ref: "SN003",
+        nota: "Arriostrada en los apoyos y bajo la carga: manda el tramo más largo. El momento crítico se calcula a temperatura normal y luego se corrige con k<sub>y,θ</sub>/k<sub>E,θ</sub>." }),
+      ...pasosTemperatura(r, d),
+      num({ titulo: "Reducción de f<sub>y</sub> y de E", simbolo: "k<sub>y,θ</sub>", unidad: "", valor: r.ky, dec: 3,
+        formula: "Tabla 3.1", sustitucion: `θ<sub>a</sub> = ${fmt(r.ta, 0)} °C → k<sub>y,θ</sub> = ${fmt(r.ky, 3)} ; k<sub>E,θ</sub> = ${fmt(r.kE, 3)}`, ref: "EN 1993-1-2 Tabla 3.1",
+        nota: "Hasta 400 °C el acero no pierde límite elástico, pero ya pierde rigidez: por eso el pandeo lateral empeora antes que la resistencia." }),
+      pasoClaseFuego(r.cl, "flexion"),
+      num({ titulo: "Esbeltez a pandeo lateral en incendio", simbolo: "λ̄<sub>LT,θ</sub>", unidad: "", valor: r.lLTt, dec: 3,
+        formula: "λ̄<sub>LT</sub> = √(W<sub>y</sub>f<sub>y</sub>/M<sub>cr</sub>) ; λ̄<sub>LT,θ</sub> = λ̄<sub>LT</sub>·√(k<sub>y,θ</sub>/k<sub>E,θ</sub>)", sustitucion: `W = ${r.cl.clase <= 2 ? "W<sub>pl</sub>" : "W<sub>el</sub>"} = ${fmt(r.W / 1e3, 0)} cm³ → λ̄<sub>LT</sub> = ${fmt(r.lLT, 3)} → λ̄<sub>LT,θ</sub> = ${fmt(r.lLTt, 3)}`, ref: "EN 1993-1-2 §4.2.3.3(5)",
+        nota: "El SX048 usa W<sub>pl</sub> en la esbeltez aunque la sección es de clase 3 en incendio (λ̄<sub>LT,θ</sub> = 0,522, M = 167,6 kNm). Aquí se usa el mismo módulo que en la resistencia." }),
+      num({ titulo: "Coeficiente de pandeo lateral en incendio", simbolo: "χ<sub>LT,fi</sub>", unidad: "", valor: r.chi, dec: 3,
+        formula: "α = 0,65√(235/f<sub>y</sub>) ; φ = 0,5(1 + αλ̄ + λ̄²) ; χ = 1/(φ + √(φ² − λ̄²))", sustitucion: `α = ${fmt(r.alfa, 3)} ; φ = ${fmt(r.phi, 3)} → χ<sub>LT,fi</sub> = ${fmt(r.chi, 3)}` }),
+      num({ titulo: "Resistencia a pandeo lateral en incendio", simbolo: "M<sub>b,fi,t,Rd</sub>", unidad: "kNm", valor: r.MbfiRd, dec: 1,
+        formula: "M<sub>b,fi,Rd</sub> = χ<sub>LT,fi</sub>·W·k<sub>y,θ</sub>·f<sub>y</sub>/γ<sub>M,fi</sub>", sustitucion: `${fmt(r.chi, 3)}·${fmt(r.W / 1e3, 0)}·10³·${fmt(r.ky, 3)}·${m.fy} = ${fmt(r.MbfiRd, 1)} ; M<sub>fi,Ed</sub> = ${fmt(r.MfiEd, 1)} → ${ok(r.MfiEd <= r.MbfiRd)}`, ref: "EN 1993-1-2 §4.2.3.3" }),
+      num({ titulo: "Cortante resistente en incendio", simbolo: "V<sub>fi,t,Rd</sub>", unidad: "kN", valor: r.VfiRd, dec: 1,
+        formula: "V = k<sub>y,θ</sub>·A<sub>v</sub>f<sub>y</sub>/√3", sustitucion: `${fmt(r.VfiRd, 1)} ; V<sub>fi,Ed</sub> = ${fmt(r.VfiEd, 1)} → ${ok(r.VfiEd <= r.VfiRd)}` }),
+    ];
+  },
+};
