@@ -171,6 +171,10 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 dialog textarea { width: 100%; min-height: 12rem; font-family: var(--f-mono); font-size: .8rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink); padding: .5rem; }
 dialog .acc { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; margin-top: .75rem; }
 .solo-imp { display: none; }
+.imp-campos { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); gap: .45rem .75rem; align-items: center; margin-top: .6rem; }
+.imp-campos label { color: var(--muted); font-size: .92rem; }
+.imp-campos input { width: 100%; padding: .35rem .5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
+@media (max-width: 520px) { .imp-campos { grid-template-columns: minmax(0, 1fr); gap: .2rem; } .imp-campos input { margin-bottom: .4rem; } }
 @media print {
   @page { size: A4; margin: 14mm 12mm 16mm; }
   :root, :root[data-theme="dark"], :root:not([data-theme="light"]) {
@@ -184,6 +188,12 @@ dialog .acc { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-
   .sheet > section { padding: 0 0 .6rem; background: none; }
   .sheet > section + section { border-top: 1px solid var(--line); padding-top: .6rem; }
   .solo-imp { display: block; }
+  table.cab-obra { width: 100%; border-collapse: collapse; font-size: 9pt; margin-bottom: .6rem; }
+  table.cab-obra th { text-align: left; font-weight: 400; color: var(--muted); width: 8.5rem; padding: .12rem .4rem; border: 1px solid var(--line); background: var(--accent-soft); }
+  table.cab-obra td { padding: .12rem .4rem; border: 1px solid var(--line); }
+  .firma { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: 1.2rem; break-inside: avoid; font-size: 9pt; }
+  .firma > div { border: 1px solid var(--line); border-radius: 3px; padding: .4rem .6rem; min-height: 5.5rem; }
+  .firma .et { color: var(--muted); font-size: 8pt; }
   .cab-imp { display: flex; justify-content: space-between; font-family: var(--f-mono); font-size: 8.5pt; color: var(--muted); border-bottom: 2px solid var(--accent); padding-bottom: .25rem; margin-bottom: .6rem; }
   .cajetin { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
   .cajetin h2 { font-size: 16pt; }
@@ -226,6 +236,19 @@ dialog .acc { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-
   </form>
 </dialog>
 
+<dialog id="dlg-imp" aria-labelledby="imp-tit">
+  <form method="dialog" id="form-imp">
+    <h3 id="imp-tit">Cabecera de la memoria</h3>
+    <p class="nota" style="color:var(--muted);font-size:.9rem">Estos datos salen arriba de la memoria y junto a la firma. Se recuerdan en este navegador para la próxima vez. Todos son opcionales.</p>
+    <div class="imp-campos">
+      <label for="imp-obra">Obra / proyecto</label><input id="imp-obra" autocomplete="off">
+      <label for="imp-elem">Elemento calculado</label><input id="imp-elem" autocomplete="off" placeholder="p. ej. Pilar P3, planta baja">
+      <label for="imp-autor">Autor</label><input id="imp-autor" autocomplete="name">
+      <label for="imp-tit2">Titulación / n.º colegiado</label><input id="imp-tit2" autocomplete="off">
+    </div>
+    <div class="acc"><button class="btn" value="cancel">Cancelar</button><button class="btn pri" value="ok" id="imp-ok">Imprimir</button></div>
+  </form>
+</dialog>
 <script type="module">
 import { listaPerfiles, perfil, perfilU } from "./src/perfiles.js";
 import { EJERCICIOS } from "./src/ejercicios.js";
@@ -360,7 +383,8 @@ function pintarHoja() {
   const v = veredicto(), malos = camposInvalidos(tipo, d);
   $("#hoja").innerHTML = `
     <section>
-      <div class="cab-imp solo-imp"><span>Taller EC3 · Memoria de cálculo</span><span>${new Date().toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" })}</span></div>
+      <div class="cab-imp solo-imp"><span>Taller EC3 · Memoria de cálculo</span><span>${fechaHoy()}</span></div>
+      ${cabeceraObraHTML()}
       <div class="cajetin">
         <div>
           <h2>${esc(e.titulo)}</h2>
@@ -399,6 +423,7 @@ function pintarHoja() {
       ${veredictoHTML(v, hechos === total && total > 0)}
       ${estado.modo === "juego" ? `<div class="barra-prog"><i style="width:${total ? (hechos / total) * 100 : 0}%"></i></div>` : ""}
       <ol class="pasos">${estado.pasos.map((p, i) => pasoHTML(p, i)).join("")}</ol>
+      ${firmaHTML()}
       ${estado.modo === "juego" && hechos === total && total ? `<p style="margin-top:1rem"><b>Terminado.</b> Has acertado ${aciertos} de ${total} pasos a la primera o tras corregir. Cambia los datos para practicar otra variante.</p>` : ""}
     </section>`;
 
@@ -413,7 +438,7 @@ function pintarHoja() {
   $("#restaurar").addEventListener("click", () => abrir(estado.id));
   $("#guardar").addEventListener("click", guardarNuevo);
   $("#borrar")?.addEventListener("click", borrar);
-  $("#imprimir").addEventListener("click", imprimir);
+  $("#imprimir").addEventListener("click", pedirCabecera);
   $("#hoja").querySelectorAll("[data-modo]").forEach((b) => b.addEventListener("click", () => { estado.modo = b.dataset.modo; guardarPref("taller-ec3-modo", estado.modo); pintarHoja(); }));
   const inp = $("#resp-in");
   if (inp) {
@@ -423,6 +448,32 @@ function pintarHoja() {
     inp.focus({ preventScroll: true });
   }
   $("#hoja").querySelectorAll("[data-opc]").forEach((b) => b.addEventListener("click", () => comprobar(b.dataset.opc)));
+}
+
+// Cabecera de la memoria impresa: obra, elemento, autor y titulación (se recuerdan en este navegador).
+const CAB = [["obra", "imp-obra", "Obra / proyecto"], ["elem", "imp-elem", "Elemento calculado"], ["autor", "imp-autor", "Autor"], ["tit", "imp-tit2", "Titulación / n.º colegiado"]];
+const fechaHoy = () => new Date().toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" });
+function cabecera() { let c = {}; try { c = JSON.parse(leerPref("taller-ec3-cabecera", "{}")) || {}; } catch {} return c; }
+function cabeceraObraHTML() {
+  const c = cabecera(), e = todos().find((x) => x.id === estado.id) || {};
+  const fila = (a, b, c2, d2) => `<tr><th>${a}</th><td>${esc(b || "")}</td><th>${c2}</th><td>${esc(d2 || "")}</td></tr>`;
+  return `<table class="cab-obra solo-imp">${fila("Obra / proyecto", c.obra, "Fecha", fechaHoy())}${fila("Elemento", c.elem, "Referencia", e.ref || "—")}${fila("Autor", c.autor, "Titulación", c.tit)}</table>`;
+}
+function firmaHTML() {
+  const c = cabecera();
+  return `<div class="firma solo-imp"><div><div class="et">Autor del cálculo</div>${esc(c.autor || "")}${c.tit ? `<br>${esc(c.tit)}` : ""}<div class="et" style="margin-top:.5rem">Firma</div><div style="height:3rem"></div></div><div><div class="et">Lugar y fecha</div>${fechaHoy()}<div class="et" style="margin-top:.5rem">Conforme / revisado</div><div style="height:3rem"></div></div></div>`;
+}
+function pedirCabecera() {
+  const dlg = $("#dlg-imp"), c = cabecera();
+  for (const [k, id] of CAB) $("#" + id).value = c[k] || "";
+  if (typeof dlg.showModal !== "function") { imprimir(); return; }
+  dlg.onclose = () => {
+    if (dlg.returnValue !== "ok") return;
+    const n = {}; for (const [k, id] of CAB) n[k] = $("#" + id).value.trim();
+    guardarPref("taller-ec3-cabecera", JSON.stringify(n));
+    imprimir();
+  };
+  dlg.returnValue = ""; dlg.showModal();
 }
 
 // Imprimir: la memoria siempre sale completa (todos los pasos resueltos), aunque se esté en modo Aprender.
