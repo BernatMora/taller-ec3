@@ -2767,3 +2767,36 @@ TIPOS.union_alero = {
     return pasos;
   },
 };
+
+TIPOS.angular_cartela = {
+  nombre: "Diagonal de arriostramiento de angular atornillada a una cartela",
+  norma: "EN 1993-1-8 §3.6, §3.10.3 y §4.5.3.3 · categoría A (sin pretensar) · γ<sub>M2</sub> = 1,25",
+  campos: [
+    { k: "hac", t: "num", n: "Angular: ala atornillada", u: "mm" }, { k: "bac", t: "num", n: "Angular: otra ala", u: "mm" }, { k: "tac", t: "num", n: "Angular: espesor", u: "mm" },
+    { k: "Aac", t: "num", n: "Angular: área (catálogo)", u: "cm²" }, { k: "acero", t: "acero", n: "Acero" },
+    { k: "tornillo", t: "lista", n: "Tornillos", op: ["M16", "M20", "M22", "M24"] }, { k: "grado", t: "lista", n: "Clase", op: ["4.6", "5.6", "8.8", "10.9"] },
+    { k: "n1", t: "num", n: "Número de tornillos (en una fila)", u: "" }, { k: "e1", t: "num", n: "e1: distancia al extremo", u: "mm" }, { k: "p1", t: "num", n: "p1: paso", u: "mm" }, { k: "e2", t: "num", n: "e2: distancia al borde libre del ala", u: "mm" },
+    { k: "tg", t: "num", n: "Espesor de la cartela", u: "mm" }, { k: "aw", t: "num", n: "Garganta cartela-placa", u: "mm" }, { k: "lw", t: "num", n: "Longitud de cada cordón", u: "mm" },
+    { k: "ang", t: "num", n: "Ángulo de la diagonal con la vertical", u: "°" }, { k: "NEd", t: "num", n: "Tracción de cálculo", u: "kN" },
+  ],
+  pasos(d) {
+    const m = ec3.acero(d.acero, d.tac), t = un.tornillo(d.tornillo, d.grado), n1 = Math.max(1, Math.round(d.n1));
+    const r = un.angularCartela({ A: d.Aac * 100, t: d.tac }, t, { n1, e1: d.e1, p1: d.p1, e2: d.e2 }, { NEd: d.NEd, tg: d.tg, aw: d.aw, lw: d.lw, ang: d.ang, fu: m.fu }), ok = (x) => (x ? "CUMPLE" : "NO CUMPLE");
+    return [
+      num({ titulo: "Tornillos a cortante", simbolo: "N<sub>Rd,1</sub>", unidad: "kN", valor: r.NRd1, dec: 1,
+        formula: "F<sub>v,Rd</sub> = α<sub>v</sub>f<sub>ub</sub>A<sub>s</sub>/γ<sub>M2</sub> ; N<sub>Rd,1</sub> = n·F<sub>v,Rd</sub> (un plano de corte)", sustitucion: `${t.av}·${t.fub}·${t.As}/1,25 = ${fmt(r.Fv, 2)} kN → ${n1}·${fmt(r.Fv, 2)} = ${fmt(r.NRd1, 1)} kN`, ref: "EN 1993-1-8 Tabla 3.4" }),
+      num({ titulo: "Aplastamiento en el ala del angular", simbolo: "N<sub>Rd,2</sub>", unidad: "kN", valor: r.NRd2, dec: 0, tol: 0.01,
+        formula: "F<sub>b,Rd</sub> = k<sub>1</sub>α<sub>b</sub>f<sub>u</sub>dt/γ<sub>M2</sub> ; k<sub>1</sub> = mín(2,8e<sub>2</sub>/d<sub>0</sub> − 1,7 ; 2,5) ; α<sub>b</sub> = mín(e<sub>1</sub>/3d<sub>0</sub> o p<sub>1</sub>/3d<sub>0</sub> − 1/4 ; f<sub>ub</sub>/f<sub>u</sub> ; 1)",
+        sustitucion: `k<sub>1</sub> = ${fmt(r.k1, 2)} ; extremo α<sub>b</sub> = ${fmt(r.abE, 2)} → ${fmt(r.FbE, 1)} kN ; interior α<sub>b</sub> = ${fmt(r.abI, 2)} → ${fmt(r.FbI, 1)} kN ; se toma el menor para todos: ${n1}·${fmt(Math.min(r.FbE, r.FbI), 1)} = ${fmt(r.NRd2, 0)} kN`, ref: "EN 1993-1-8 Tabla 3.4 y §3.7(1)",
+        nota: "Solo se comprueba la pieza más delgada (el angular, frente a la cartela de " + d.tg + " mm)." }),
+      num({ titulo: "Angular a tracción por la sección neta", simbolo: "N<sub>Rd,3</sub>", unidad: "kN", valor: r.NRd3, dec: 0, tol: 0.01,
+        formula: "Angular unido por un ala: N<sub>u,Rd</sub> = β<sub>3</sub>A<sub>net</sub>f<sub>u</sub>/γ<sub>M2</sub> ; β<sub>3</sub> entre 0,5 (p<sub>1</sub> ≤ 2,5d<sub>0</sub>) y 0,7 (p<sub>1</sub> ≥ 5d<sub>0</sub>)",
+        sustitucion: r.beta ? `β<sub>3</sub> = ${fmt(r.beta, 2)} ; A<sub>net</sub> = ${fmt(d.Aac * 100, 0)} − ${d.tac}·${t.d0} = ${fmt(r.Anet, 0)} mm² → ${fmt(r.NRd3, 0)} kN` : `un tornillo: 2(e<sub>2</sub> − 0,5d<sub>0</sub>)tf<sub>u</sub>/γ<sub>M2</sub> = ${fmt(r.NRd3, 0)} kN`, ref: "EN 1993-1-8 §3.10.3" }),
+      num({ titulo: "Resistencia de la unión", simbolo: "N<sub>Rd</sub>", unidad: "kN", valor: r.NRd, dec: 0, tol: 0.01,
+        formula: "mín(N<sub>Rd,1</sub> ; N<sub>Rd,2</sub> ; N<sub>Rd,3</sub>)", sustitucion: `mín(${fmt(r.NRd1, 0)} ; ${fmt(r.NRd2, 0)} ; ${fmt(r.NRd3, 0)}) = ${fmt(r.NRd, 0)} kN ; N<sub>Ed</sub> = ${fmt(d.NEd, 0)} → ${ok(d.NEd <= r.NRd)}`, ref: "EN 1993-1-8" }),
+      num({ titulo: "Soldadura de la cartela", simbolo: "N<sub>Rd,w</sub>", unidad: "kN", valor: r.NRdw, dec: 0, tol: 0.01,
+        formula: "Método simplificado: f<sub>vw,d</sub> = f<sub>u</sub>/(√3β<sub>w</sub>γ<sub>M2</sub>) ; F<sub>w,Rd</sub> = f<sub>vw,d</sub>·a ; dos cordones: 2F<sub>w,Rd</sub>·l",
+        sustitucion: `f<sub>vw,d</sub> = ${fmt(r.fvw, 1)} N/mm² ; F<sub>w,Rd</sub> = ${fmt(r.Fw, 1)} N/mm → ${fmt(r.NRdw, 0)} kN ; componente N<sub>Ed</sub>·sen ${d.ang}° = ${fmt(r.NEdh, 0)} kN → ${ok(r.NEdh <= r.NRdw)}`, ref: "EN 1993-1-8 §4.5.3.3" }),
+    ];
+  },
+};

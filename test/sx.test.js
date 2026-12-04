@@ -712,3 +712,10 @@ test("Uniones: SX031 unión de alero (jarret)", async () => {
   cerca(r.Fcwc, 385, 0.005); cerca(r.Fcfh, 1231, 0.002); cerca(r.Vwpm, 1726, 0.01);
   cerca(r.Fr[4], 57, 0.03); cerca(r.MjRd, 912, 0.003); cerca(r.Fv, 136, 0.005); cerca(r.Fbc, 353, 0.005); cerca(r.Fbp, 441, 0.005); cerca(r.VRd, 272, 0.005);
 });
+
+test("Uniones: SX034 angular atornillado a cartela", async () => {
+  const U = await import("../src/uniones.js");
+  const r = U.angularCartela({ A: 2270, t: 12 }, U.tornillo("M20", "8.8"), { n1: 3, e1: 50, p1: 80, e2: 80 }, { NEd: 250, tg: 15, aw: 4, lw: 250, ang: 40, fu: 430 });
+  cerca(r.Fv, 94.08, 0.002); cerca(r.NRd1, 282, 0.002); cerca(r.FbE, 156.9, 0.01); cerca(r.FbI, 198.1, 0.01); cerca(r.NRd2, 471, 0.01);
+  cerca(r.beta, 0.59, 0.005); cerca(r.NRd3, 407, 0.005); cerca(r.fvw, 233.66, 0.001); cerca(r.NRdw, 467, 0.002); cerca(r.NEdh, 161, 0.003);
+});

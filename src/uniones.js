@@ -239,3 +239,22 @@ export function jarretPortico(c, b, t, d) {
   const Fmin = Math.min(Fv, Fbc, Fbp), VRd = 2 * nv * Fmin;
   return { FtRd, sumFt, mx, mp1, mp2, mc1, npc, npe, Avc, lam1, lam2, filas, sumaFt, sp, beffc, omc, kwc, dc, lamp, rho, Fcwc1, Fcwc2, Fcwc, McRdh, Fcfh1, Fcfh2, Fcfh, FcRd, Vwp, bs, Avcm, Vwpm, limite, Fr, h, MjRd, Fv, k1, ad, ab, Fbc, Fbp, Fmin, VRd, ok19: filas.every((f) => f.Ft <= 1.9 * FtRd) };
 }
+
+// ---------- Angular de arriostramiento atornillado a una cartela (SX034) ----------
+/** a: {A (mm²), t} del angular, fu; t: tornillo(); geo: {n1, e1, p1, e2}; tg: espesor de la cartela; soldadura {a, l, fu, bw, ang (°)} */
+export function angularCartela(a, t, geo, { NEd, tg, aw, lw, ang, fu, bw = 0.85 }) {
+  const g2 = 1.25, { n1, e1, p1, e2 } = geo;
+  const Fv = t.av * t.fub * t.As / g2 / 1e3, NRd1 = n1 * Fv;
+  const k1 = Math.min(2.8 * e2 / t.d0 - 1.7, 2.5);
+  const abE = Math.min(e1 / (3 * t.d0), t.fub / fu, 1), abI = Math.min(p1 / (3 * t.d0) - 0.25, t.fub / fu, 1);
+  const tb = Math.min(a.t, tg);
+  const FbE = k1 * abE * fu * t.d * tb / g2 / 1e3, FbI = k1 * abI * fu * t.d * tb / g2 / 1e3, NRd2 = n1 * Math.min(FbE, n1 > 1 ? FbI : FbE);
+  // EN 1993-1-8 §3.10.3: β para 2 o ≥ 3 tornillos
+  const [b25, b5] = n1 === 2 ? [0.4, 0.7] : [0.5, 0.7];
+  const beta = n1 === 1 ? null : Math.min(b5, Math.max(b25, b25 + (b5 - b25) * (p1 - 2.5 * t.d0) / (2.5 * t.d0)));
+  const Anet = a.A - a.t * t.d0;
+  const NRd3 = n1 === 1 ? 2 * (e2 - 0.5 * t.d0) * a.t * fu / g2 / 1e3 : beta * Anet * fu / g2 / 1e3;
+  const NRd = Math.min(NRd1, NRd2, NRd3);
+  const fvw = fu / Math.sqrt(3) / (bw * g2), Fw = fvw * aw, NRdw = 2 * Fw * lw / 1e3, NEdh = NEd * Math.sin(ang * Math.PI / 180);
+  return { Fv, NRd1, k1, abE, abI, FbE, FbI, NRd2, beta, Anet, NRd3, NRd, fvw, Fw, NRdw, NEdh };
+}

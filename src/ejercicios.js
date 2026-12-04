@@ -342,4 +342,10 @@ export const EJERCICIOS = [
     enunciado: "Unión rígida del dintel IPE 450 al pilar IPE 500 (S355) de un pórtico con pendiente de 5°, con cartabón cortado de otro IPE 450. Chapa de 990×200×20, M24 8.8 en 5 filas a tracción y una a cortante (geometría en los datos). El alma del pilar lleva rigidizador frente a la compresión y una chapa de refuerzo de 10 mm. Comprueba M<sub>Ed</sub> = 880 kNm y V<sub>Ed</sub> = 200 kN.",
     datos: { pilar: "IPE 500", dintel: "IPE 450", acero: "S355", tornillo: "M24", grado: "8.8", hp: 990, bp: 200, tp: 20, nt: 5, ex: 50, d1: 90, d2: 100, p: 90, p2: 350, w: 100, ep: 50, ec: 50, epl: 40, e1v: 130, th: 5, atf: 8, aw: 6, acf: 6, alfa: 6.3, Wh: 3373.68, hh: 845.4, rigidizador: true, ts: 10, MEd: 880, VEd: 200 },
   },
+  {
+    id: "angular-cartela", ref: "SX034", tipo: "angular_cartela", tema: "Uniones",
+    titulo: "Diagonal de angular atornillada a una cartela",
+    enunciado: "Diagonal de arriostramiento de angular 120×80×12 (S275, 22,7 cm²) atornillada por el ala grande a una cartela de 15 mm soldada al alma de un pilar HEB 300 y a la placa base. Tres M20 8.8 en una fila: e<sub>1</sub> = 50, p<sub>1</sub> = 80, e<sub>2</sub> = 80 mm. La diagonal forma 40° con la vertical y tracciona con 250 kN. Cordones de 4 mm y 250 mm sobre la placa.",
+    datos: { hac: 120, bac: 80, tac: 12, Aac: 22.7, acero: "S275", tornillo: "M20", grado: "8.8", n1: 3, e1: 50, p1: 80, e2: 80, tg: 15, aw: 4, lw: 250, ang: 40, NEd: 250 },
+  },
 ];
