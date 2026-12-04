@@ -680,7 +680,7 @@ function esquema(tipo, d) {
     s += cota(xR + 70, yC, xR + 70, yb, `h = ${fmt(d.h, 2)} m`);
     s += `<text class="dimtxt" x="${xL + 12}" y="${yA + 20}">α = ${fmt(d.alfa, 1)}°</text>`;
     s += `<text class="dimtxt" x="${xC}" y="20" text-anchor="middle">Cargas de viento por pórtico [kN/m], s = ${fmt(d.s, 2)} m, c<tspan font-size="9" dy="3">pi</tspan><tspan dy="-3"> = ${fmt(d.cpi, 1)}</tspan></text>`;
-  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta", "viga_fuego", "pilar_fuego", "curva_parametrica", "viga_fuego_vuelco", "viga_cajon_fuego", "losa_mixta_fuego", "viga_embebida_fuego", "pilar_embebido_fuego", "tubo_relleno_fuego", "pilar_tubo", "pilar_tubo_fuego", "subgrado_acero", "estabilidad_portico", "viga_puntual", "viga_momentos_apoyo", "analisis_nave", "union_alero", "angular_cartela"].includes(tipo)) {
+  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta", "viga_fuego", "pilar_fuego", "curva_parametrica", "viga_fuego_vuelco", "viga_cajon_fuego", "losa_mixta_fuego", "viga_embebida_fuego", "pilar_embebido_fuego", "tubo_relleno_fuego", "pilar_tubo", "pilar_tubo_fuego", "subgrado_acero", "estabilidad_portico", "viga_puntual", "viga_momentos_apoyo", "analisis_nave", "union_alero", "angular_cartela", "atado_robustez"].includes(tipo)) {
     const x0 = 40, x1 = 400, yb = 170;
     const n = 14;
     for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n; s += flecha(x, yb - 55, x, yb - 6); }
@@ -1312,6 +1312,20 @@ function esquema(tipo, d) {
     const ex = x0 + ux * (len + 10), ey = y0 + uy * (len + 10); s += flecha(x0 + ux * len, y0 + uy * len, ex + ux * 30, ey + uy * 30) + `<text class="cargatxt" x="${ex + ux * 30 + 6}" y="${ey + uy * 30}">N<tspan font-size="9" dy="3">Ed</tspan><tspan dy="-3"> = ${fmt(d.NEd, 0)} kN</tspan></text>`;
     s += `<text class="dimtxt" x="${gx + 8}" y="${gy - 6}">cartela ${fmt(d.tg, 0)} mm</text>`;
     if (r) { const tx = 380; [[`N<tspan font-size="8" dy="3">Rd,1</tspan><tspan dy="-3"> = ${fmt(r.NRd1, 0)} kN (cortante)</tspan>`, r.NRd === r.NRd1], [`N<tspan font-size="8" dy="3">Rd,2</tspan><tspan dy="-3"> = ${fmt(r.NRd2, 0)} kN (aplast.)</tspan>`, r.NRd === r.NRd2], [`N<tspan font-size="8" dy="3">Rd,3</tspan><tspan dy="-3"> = ${fmt(r.NRd3, 0)} kN (neta)</tspan>`, r.NRd === r.NRd3]].forEach(([t, k], i) => { s += `<text class="${k ? "cargatxt" : "dimtxt"}" x="${tx}" y="${220 + i * 22}">${t}</text>`; }); s += `<text class="dimtxt" x="${tx}" y="${296}">L ${d.hac}×${d.bac}×${d.tac} · ${Math.round(d.n1)} ${esc(d.tornillo)}</text>`; }
+  } else if (tipo === "atado_robustez") {
+    const w = d.gk + d.psi * d.qk, Ti = Math.max(75, 0.8 * w * d.s * d.L), Tv = (1.35 * d.gk + 1.5 * d.qk) * d.Ac;
+    // planta: malla de pilares con la viga A resaltada
+    const ox = 40, oy = 40;
+    const bx = Math.min(90, d.L * 13), by = Math.min(95, d.s * 9), X = (i) => ox + i * bx, Y = (j) => oy + j * by;
+    for (let j = 0; j <= 2; j++) s += `<line x1="${X(0)}" y1="${Y(j)}" x2="${X(3)}" y2="${Y(j)}" stroke="var(--muted)" stroke-width="2"/>`;
+    for (let i = 0; i <= 3; i++) s += `<line x1="${X(i)}" y1="${Y(0)}" x2="${X(i)}" y2="${Y(2)}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="4 3"/>`;
+    for (let i = 0; i <= 3; i++) for (let j = 0; j <= 2; j++) s += `<rect x="${X(i) - 4}" y="${Y(j) - 4}" width="8" height="8" fill="var(--ink)"/>`;
+    s += `<line x1="${X(1)}" y1="${Y(1)}" x2="${X(2)}" y2="${Y(1)}" stroke="var(--accent)" stroke-width="4"/><text class="cargatxt" x="${(X(1) + X(2)) / 2}" y="${Y(1) - 8}" text-anchor="middle">T<tspan font-size="9" dy="3">i</tspan><tspan dy="-3"> = ${fmt(Ti, 0)} kN</tspan></text>`;
+    s += `<rect x="${X(1)}" y="${Y(1) - (Y(1) - Y(0)) / 2}" width="${X(2) - X(1)}" height="${Y(1) - Y(0)}" fill="var(--accent)" opacity=".08"/>`;
+    s += `<text class="dimtxt" x="${X(0)}" y="${Y(2) + 22}">planta: vigas de ${fmt(d.L, 1)} m cada ${fmt(d.s, 1)} m</text>`;
+    // alzado del pilar colgando
+    const px = 440; s += `<line class="barra" x1="${px}" y1="40" x2="${px}" y2="280"/>`; [80, 160, 240].forEach((y) => { s += `<line x1="${px - 60}" y1="${y}" x2="${px + 60}" y2="${y}" stroke="var(--muted)" stroke-width="3"/>`; });
+    s += `<rect x="${px - 8}" y="${170}" width="16" height="10" fill="none" stroke="#e8590c" stroke-width="2"/>` + flecha(px, 200, px, 236) + `<text class="cargatxt" x="${px + 12}" y="${226}">T<tspan font-size="9" dy="3">v</tspan><tspan dy="-3"> = ${fmt(Tv, 0)} kN</tspan></text><text class="dimtxt" x="${px + 12}" y="${180}">empalme</text>`;
   } else if (tipo === "pilar_esquina_sea") {
     const x = 170, top = 50, bot = 280, qy = 1.5 * d.wy * d.by, qz = 1.5 * d.wz * d.bz;
     s += `<line class="barra" x1="${x}" y1="${top}" x2="${x}" y2="${bot}"/>` + apoyoArt(x, top, false);

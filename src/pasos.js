@@ -2800,3 +2800,33 @@ TIPOS.angular_cartela = {
     ];
   },
 };
+
+// ---------- Robustez: atado de barras (EN 1991-1-7 Anexo A, SX020) ----------
+TIPOS.atado_robustez = {
+  nombre: "Atado de barras frente al colapso desproporcionado (clase de consecuencias 2b)",
+  norma: "EN 1991-1-7 Anexo A §A.5.1 y §A.6",
+  campos: [
+    { k: "gk", t: "num", n: "Carga permanente del forjado", u: "kN/m²" }, { k: "qk", t: "num", n: "Sobrecarga de uso", u: "kN/m²" },
+    { k: "psi", t: "num", n: "ψ (ψ1 en este caso)", u: "" },
+    { k: "s", t: "num", n: "Separación entre atados (ancho tributario)", u: "m" }, { k: "L", t: "num", n: "Luz del atado", u: "m" },
+    { k: "Ac", t: "num", n: "Área de forjado que recoge el pilar", u: "m²" },
+    { k: "TRdH", t: "num", n: "Resistencia a atado de la unión de la viga (0 = no comprobar)", u: "kN" },
+    { k: "TRdV", t: "num", n: "Resistencia a tracción del empalme del pilar (0 = no comprobar)", u: "kN" },
+  ],
+  pasos(d) {
+    const w = d.gk + d.psi * d.qk, Ti = Math.max(75, 0.8 * w * d.s * d.L), Tp = Math.max(75, 0.4 * w * d.s * d.L), Tv = (1.35 * d.gk + 1.5 * d.qk) * d.Ac;
+    const ok = (x) => (x ? "CUMPLE" : "NO CUMPLE");
+    const pasos = [
+      num({ titulo: "Atado horizontal interior", simbolo: "T<sub>i</sub>", unidad: "kN", valor: Ti, dec: 1,
+        formula: "T<sub>i</sub> = 0,8(g<sub>k</sub> + ψq<sub>k</sub>)·s·L ≥ 75 kN", sustitucion: `0,8·(${fmt(d.gk, 2)} + ${fmt(d.psi, 2)}·${fmt(d.qk, 2)})·${fmt(d.s, 2)}·${fmt(d.L, 2)} = ${fmt(0.8 * w * d.s * d.L, 1)} kN → T<sub>i</sub> = ${fmt(Ti, 1)} kN${d.TRdH ? ` ; resistencia de la unión ${fmt(d.TRdH, 0)} kN → ${ok(d.TRdH >= Ti)}` : ""}`, ref: "EN 1991-1-7 ec. A.1",
+        nota: "Las vigas actúan como tirantes: si un pilar falla, el forjado cuelga de ellas. Sus uniones tienen que aguantar esta tracción (comprobación como en el SX013)." }),
+      num({ titulo: "Atado horizontal perimetral", simbolo: "T<sub>p</sub>", unidad: "kN", valor: Tp, dec: 1,
+        formula: "T<sub>p</sub> = 0,4(g<sub>k</sub> + ψq<sub>k</sub>)·s·L ≥ 75 kN", sustitucion: `0,4·${fmt(w, 2)}·${fmt(d.s, 2)}·${fmt(d.L, 2)} = ${fmt(0.4 * w * d.s * d.L, 1)} kN → T<sub>p</sub> = ${fmt(Tp, 1)} kN`, ref: "EN 1991-1-7 ec. A.2",
+        nota: "Los atados en la otra dirección (sin carga apreciable) se dimensionan para el mínimo de 75 kN." }),
+      num({ titulo: "Atado vertical del pilar", simbolo: "T<sub>v</sub>", unidad: "kN", valor: Tv, dec: 1,
+        formula: "T<sub>v</sub> = (γ<sub>G</sub>g<sub>k</sub> + γ<sub>Q</sub>q<sub>k</sub>)·A<sub>c</sub> (mayor carga de una planta sobre el pilar)", sustitucion: `(1,35·${fmt(d.gk, 2)} + 1,5·${fmt(d.qk, 2)})·${fmt(d.Ac, 1)} = ${fmt(Tv, 1)} kN${d.TRdV ? ` ; empalme ${fmt(d.TRdV, 0)} kN → ${ok(d.TRdV >= Tv)}` : ""}`, ref: "EN 1991-1-7 §A.6 (criterio SCI P326)",
+        nota: "El pilar debe poder colgar la planta de debajo: los empalmes se comprueban a esta tracción (como en el SX018)." }),
+    ];
+    return pasos;
+  },
+};

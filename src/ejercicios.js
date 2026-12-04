@@ -348,4 +348,10 @@ export const EJERCICIOS = [
     enunciado: "Diagonal de arriostramiento de angular 120×80×12 (S275, 22,7 cm²) atornillada por el ala grande a una cartela de 15 mm soldada al alma de un pilar HEB 300 y a la placa base. Tres M20 8.8 en una fila: e<sub>1</sub> = 50, p<sub>1</sub> = 80, e<sub>2</sub> = 80 mm. La diagonal forma 40° con la vertical y tracciona con 250 kN. Cordones de 4 mm y 250 mm sobre la placa.",
     datos: { hac: 120, bac: 80, tac: 12, Aac: 22.7, acero: "S275", tornillo: "M20", grado: "8.8", n1: 3, e1: 50, p1: 80, e2: 80, tg: 15, aw: 4, lw: 250, ang: 40, NEd: 250 },
   },
+  {
+    id: "atado-robustez", ref: "SX020", tipo: "atado_robustez", tema: "Uniones",
+    titulo: "Atado de barras para evitar el colapso desproporcionado",
+    enunciado: "Edificio de 8 plantas (clase de consecuencias 2b) con pilares continuos y vigas articuladas, en una malla de 10 × 6 m y plantas de 3 m. Forjado g<sub>k</sub> = 3,5 kN/m² y q<sub>k</sub> = 3,0 kN/m² (ψ<sub>1</sub> = 0,5). Calcula la tracción de atado de la viga principal de 6 m (vigas cada 10 m) y la del empalme de un pilar interior.",
+    datos: { gk: 3.5, qk: 3.0, psi: 0.5, s: 10, L: 6, Ac: 60, TRdH: 0, TRdV: 0 },
+  },
 ];

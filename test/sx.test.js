@@ -719,3 +719,9 @@ test("Uniones: SX034 angular atornillado a cartela", async () => {
   cerca(r.Fv, 94.08, 0.002); cerca(r.NRd1, 282, 0.002); cerca(r.FbE, 156.9, 0.01); cerca(r.FbI, 198.1, 0.01); cerca(r.NRd2, 471, 0.01);
   cerca(r.beta, 0.59, 0.005); cerca(r.NRd3, 407, 0.005); cerca(r.fvw, 233.66, 0.001); cerca(r.NRdw, 467, 0.002); cerca(r.NEdh, 161, 0.003);
 });
+
+test("Robustez: SX020 atado de barras", async () => {
+  const { TIPOS } = await import("../src/pasos.js");
+  const v = TIPOS.atado_robustez.pasos({ gk: 3.5, qk: 3, psi: 0.5, s: 10, L: 6, Ac: 60 }).map((p) => p.valor);
+  cerca(v[0], 240, 0.001); cerca(v[2], 553.5, 0.001);
+});
