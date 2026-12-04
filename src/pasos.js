@@ -2494,3 +2494,47 @@ TIPOS.pilar_tubo_fuego = {
     ];
   },
 };
+
+// ---------- Tenacidad: elección del subgrado (EN 1993-1-10) ----------
+import * as tn from "./tenacidad.js";
+TIPOS.subgrado_acero = {
+  nombre: "Elección del subgrado del acero por tenacidad (EN 1993-1-10)",
+  norma: "EN 1993-1-10 §2.2 y Tabla 2.1 · combinación de cálculo con T<sub>Ed</sub> como acción principal",
+  campos: [
+    { k: "perfil", t: "perfil", n: "Perfil de la viga" },
+    { k: "grado", t: "lista", n: "Grado del acero", op: ["S235", "S275", "S355", "S420", "S460"] },
+    { k: "sub", t: "lista", n: "Subgrado previsto en el proyecto", op: ["JR", "J0", "J2", "K2,M,N", "M,N", "ML,NL", "Q", "QL", "QL1"] },
+    { k: "L", t: "num", n: "Luz (biapoyada)", u: "m" },
+    { k: "G", t: "num", n: "Carga permanente G (con el peso propio)", u: "kN/m" }, { k: "Q", t: "num", n: "Sobrecarga Q", u: "kN/m" },
+    { k: "psi1", t: "num", n: "ψ1 de la sobrecarga", u: "" },
+    { k: "Tmd", t: "num", n: "Temperatura mínima del aire Tmd", u: "°C" }, { k: "dTr", t: "num", n: "Pérdida por radiación ΔTr", u: "°C" },
+    { k: "dTotros", t: "num", n: "Otros ajustes ΔTσ + ΔTR + ΔTε + ΔTεcf", u: "°C" },
+  ],
+  pasos(d) {
+    const p = perfil(d.perfil), fyNom = Number(d.grado.slice(1)), t = p.tf;
+    const q = d.G + d.psi1 * d.Q, M = q * d.L ** 2 / 8, sigma = M * 1e6 / p.Wely, TEd = d.Tmd + d.dTr + (d.dTotros || 0);
+    const r = tn.subgrado({ grado: d.grado, t, TEd, sigmaEd: sigma, fyNom });
+    const subs = r.filas.map((f) => f.sub);
+    return [
+      num({ titulo: "Momento en la combinación con la temperatura", simbolo: "M<sub>Ed</sub>", unidad: "kNm", valor: M, dec: 1,
+        formula: "E<sub>d</sub> = A[T<sub>Ed</sub>] + ΣG<sub>k</sub> + ψ<sub>1</sub>Q<sub>k1</sub> + Σψ<sub>2,i</sub>Q<sub>ki</sub> ; M = qL²/8", sustitucion: `q = ${fmt(d.G, 2)} + ${fmt(d.psi1, 2)}·${fmt(d.Q, 2)} = ${fmt(q, 2)} kN/m → M = ${fmt(q, 2)}·${fmt(d.L, 2)}²/8 = ${fmt(M, 1)} kNm`, ref: "EN 1993-1-10 §2.2(4) ec. 2.1",
+        nota: "La rotura frágil se comprueba con una combinación accidental: sin coeficientes de mayoración y con la sobrecarga en su valor frecuente." }),
+      num({ titulo: "Tensión máxima de tracción", simbolo: "σ<sub>Ed</sub>", unidad: "N/mm²", valor: sigma, dec: 1,
+        formula: "σ<sub>Ed</sub> = M<sub>Ed</sub>/W<sub>el,y</sub>", sustitucion: `${fmt(M, 1)}·10⁶/${fmt(p.Wely / 1e3, 0)}·10³ = ${fmt(sigma, 1)} N/mm²`, ref: "EN 1993-1-10 §2.3.2" }),
+      num({ titulo: "Límite elástico según el espesor", simbolo: "f<sub>y</sub>(t)", unidad: "N/mm²", valor: r.fyt, dec: 1,
+        formula: "f<sub>y</sub>(t) = f<sub>y,nom</sub> − 0,25·t/t<sub>0</sub> ; t = espesor del ala traccionada, t<sub>0</sub> = 1 mm", sustitucion: `${fyNom} − 0,25·${fmt(t, 1)} = ${fmt(r.fyt, 1)} N/mm²`, ref: "EN 1993-1-10 §2.3.2" }),
+      num({ titulo: "Nivel de tensión", simbolo: "σ<sub>Ed</sub>/f<sub>y</sub>(t)", unidad: "", valor: r.sig, dec: 3,
+        formula: "Se entra en la Tabla 2.1 con σ<sub>Ed</sub> = 0,75, 0,50 o 0,25 f<sub>y</sub>(t)", sustitucion: `${fmt(sigma, 1)}/${fmt(r.fyt, 1)} = ${fmt(r.sig, 3)}`, ref: "EN 1993-1-10 Tabla 2.1" }),
+      num({ titulo: "Temperatura de referencia", simbolo: "T<sub>Ed</sub>", unidad: "°C", valor: TEd, dec: 0,
+        formula: "T<sub>Ed</sub> = T<sub>md</sub> + ΔT<sub>r</sub> + ΔT<sub>σ</sub> + ΔT<sub>R</sub> + ΔT<sub>ε̇</sub> + ΔT<sub>εcf</sub>", sustitucion: `${fmt(d.Tmd, 0)} + (${fmt(d.dTr, 0)}) + ${fmt(d.dTotros || 0, 0)} = ${fmt(TEd, 0)} °C`, ref: "EN 1993-1-10 §2.2(5) ec. 2.2",
+        nota: "T<sub>md</sub> es la temperatura mínima del aire con periodo de retorno de 50 años del lugar (EN 1991-1-5 y su Anejo Nacional)." }),
+      num({ titulo: `Espesor máximo con ${d.grado} JR`, simbolo: "t<sub>máx</sub>", unidad: "mm", valor: r.filas[0].tmax, dec: 1, tol: 0.03,
+        formula: "Interpolación lineal en la Tabla 2.1 entre las filas de σ y las columnas de T<sub>Ed</sub>", sustitucion: r.filas.map((f) => `${d.grado}${f.sub}: ${fmt(f.tmax, 1)} mm`).join(" ; "), ref: "EN 1993-1-10 Tabla 2.1",
+        nota: `Sin interpolar (fila de σ superior y columna más fría) saldría: ${r.filas.map((f) => `${f.sub} ${f.cons}`).join(", ")} mm.` }),
+      opc({ titulo: "Subgrado necesario", simbolo: "subgrado", valor: r.elegido ? r.elegido.sub : "ninguno", opciones: [...subs, "ninguno"],
+        formula: "El primer subgrado con t<sub>máx</sub> ≥ t", sustitucion: r.elegido ? `t = ${fmt(t, 1)} mm ≤ ${fmt(r.elegido.tmax, 1)} mm → ${d.grado}${r.elegido.sub} (con el método conservador, ${r.elegidoCons ? d.grado + r.elegidoCons.sub : "otro grado"})` : `ningún subgrado de ${d.grado} admite ${fmt(t, 1)} mm`, ref: "EN 1993-1-10 §2.3" }),
+      info({ titulo: "Subgrado previsto", simbolo: "t<sub>máx</sub>", unidad: "mm", valor: (r.filas.find((f) => f.sub === d.sub) || { tmax: 0 }).tmax, dec: 1,
+        formula: "t ≤ t<sub>máx</sub> del subgrado previsto", sustitucion: (() => { const f = r.filas.find((x) => x.sub === d.sub); return f ? `${d.grado}${d.sub}: t = ${fmt(t, 1)} mm frente a ${fmt(f.tmax, 1)} mm → ${t <= f.tmax ? "CUMPLE" : "NO CUMPLE"}` : `${d.grado} no se fabrica en subgrado ${d.sub} → NO CUMPLE`; })(), ref: "EN 1993-1-10 Tabla 2.1" }),
+    ];
+  },
+};

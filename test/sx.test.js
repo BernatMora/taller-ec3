@@ -660,3 +660,11 @@ test("Tubos SHS/RHS: propiedades de catálogo y pilar SX004 con tubo", async () 
   const r = T.pilarTubo(p, E.acero("S235", 10), { Lcr_y: 8000, Lcr_z: 5600, NEd: 2000 });
   cerca(r.y.lam, 0.721, 0.002); cerca(r.chi, 0.837, 0.002); cerca(r.NbRd, 2262, 0.002);
 });
+
+test("Tenacidad: SX005 subgrado S355 (EN 1993-1-10)", async () => {
+  const T = await import("../src/tenacidad.js");
+  const r = T.subgrado({ grado: "S355", t: 16, TEd: -30, sigmaEd: 431.1e6 / 1928e3, fyNom: 355 });
+  cerca(r.fyt, 351, 0.001); cerca(r.sig, 0.64, 0.01);
+  cerca(r.filas[0].tmax, 21.6, 0.02); assert.equal(r.elegido.sub, "JR");
+  assert.equal(r.filas[1].cons, 25); assert.equal(r.elegidoCons.sub, "J0");
+});

@@ -201,6 +201,7 @@ import { TIPOS, generarPasos, fmt } from "./src/pasos.js";
 import * as cf from "./src/conformado.js";
 import * as fg from "./src/fuego.js";
 import * as tb from "./src/tubos.js";
+import * as tn from "./src/tenacidad.js";
 
 const ACEROS = ["S235", "S275", "S355", "S460"];
 const PERFILES = listaPerfiles();
@@ -677,7 +678,7 @@ function esquema(tipo, d) {
     s += cota(xR + 70, yC, xR + 70, yb, `h = ${fmt(d.h, 2)} m`);
     s += `<text class="dimtxt" x="${xL + 12}" y="${yA + 20}">α = ${fmt(d.alfa, 1)}°</text>`;
     s += `<text class="dimtxt" x="${xC}" y="20" text-anchor="middle">Cargas de viento por pórtico [kN/m], s = ${fmt(d.s, 2)} m, c<tspan font-size="9" dy="3">pi</tspan><tspan dy="-3"> = ${fmt(d.cpi, 1)}</tspan></text>`;
-  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta", "viga_fuego", "pilar_fuego", "curva_parametrica", "viga_fuego_vuelco", "viga_cajon_fuego", "losa_mixta_fuego", "viga_embebida_fuego", "pilar_embebido_fuego", "tubo_relleno_fuego", "pilar_tubo", "pilar_tubo_fuego"].includes(tipo)) {
+  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta", "viga_fuego", "pilar_fuego", "curva_parametrica", "viga_fuego_vuelco", "viga_cajon_fuego", "losa_mixta_fuego", "viga_embebida_fuego", "pilar_embebido_fuego", "tubo_relleno_fuego", "pilar_tubo", "pilar_tubo_fuego", "subgrado_acero"].includes(tipo)) {
     const x0 = 40, x1 = 400, yb = 170;
     const n = 14;
     for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n; s += flecha(x, yb - 55, x, yb - 6); }
@@ -1211,6 +1212,18 @@ function esquema(tipo, d) {
       s += seccionTubo(p, 465, 110, 100, d.protegido ? Math.max(4, d.dp * 0.5) : 0);
       s += `<text class="dimtxt" x="465" y="196" text-anchor="middle">${esc(p.nombre)}${d.protegido ? ` + ${fmt(d.dp, 0)} mm` : ""}</text><text class="dimtxt" x="465" y="214" text-anchor="middle">A<tspan font-size="8" dy="3">${d.protegido ? "p" : "m"}</tspan><tspan dy="-3">/V = ${fmt(r.AmV, 0)} m⁻¹ · k</tspan><tspan font-size="8" dy="3">sh</tspan><tspan dy="-3"> = 1</tspan></text>`;
       s += `<text class="cargatxt" x="465" y="244" text-anchor="middle">N<tspan font-size="9" dy="3">b,fi,Rd</tspan><tspan dy="-3"> = ${fmt(r.NbfiRd, 0)} kN</tspan></text><text class="dimtxt" x="465" y="262" text-anchor="middle">N<tspan font-size="8" dy="3">fi,Ed</tspan><tspan dy="-3"> = ${fmt(r.NfiEd, 0)} kN</tspan></text>`;
+    }
+  } else if (tipo === "subgrado_acero") {
+    let p, r, TEd, sig; try { p = perfil(d.perfil); const M = (d.G + d.psi1 * d.Q) * d.L ** 2 / 8; sig = M * 1e6 / p.Wely; TEd = d.Tmd + d.dTr + (d.dTotros || 0); r = tn.subgrado({ grado: d.grado, t: p.tf, TEd, sigmaEd: sig, fyNom: Number(d.grado.slice(1)) }); } catch { r = null; }
+    if (r) {
+      const gx = 70, gy = 40, gw = 300, gh = 220, tTop = Math.max(60, Math.ceil(Math.max(...r.filas.map((f) => Math.min(f.tmax, 120)), p.tf) / 20) * 20);
+      const Y = (v) => gy + gh * (1 - Math.min(v, tTop) / tTop), bw = gw / r.filas.length;
+      s += `<path class="dim" d="M${gx} ${gy} V${gy + gh} H${gx + gw}"/><text class="dimtxt" x="${gx - 8}" y="${gy - 12}">t<tspan font-size="8" dy="3">máx</tspan><tspan dy="-3"> (mm)</tspan></text>`;
+      for (let v = 0; v <= tTop; v += 20) s += `<text class="dimtxt" x="${gx - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text><path d="M${gx} ${Y(v)} H${gx + gw}" stroke="var(--muted)" opacity=".15"/>`;
+      r.filas.forEach((f, i) => { const ok = f === r.elegido, x = gx + i * bw + bw * 0.18; s += `<rect x="${x}" y="${Y(f.tmax)}" width="${bw * 0.64}" height="${gy + gh - Y(f.tmax)}" fill="${ok ? "var(--accent)" : "var(--muted)"}" opacity="${ok ? 0.85 : 0.35}"/><text class="dimtxt" x="${x + bw * 0.32}" y="${gy + gh + 16}" text-anchor="middle">${esc(f.sub)}</text><text class="dimtxt" x="${x + bw * 0.32}" y="${Y(f.tmax) - 5}" text-anchor="middle">${fmt(f.tmax, 1)}</text>`; });
+      s += `<path d="M${gx} ${Y(p.tf)} H${gx + gw}" stroke="#c92a2a" stroke-width="1.5" stroke-dasharray="6 3"/><text class="dimtxt" x="${gx + gw + 6}" y="${Y(p.tf) + 4}" fill="#c92a2a">t<tspan font-size="8" dy="3">f</tspan><tspan dy="-3"> = ${fmt(p.tf, 1)}</tspan></text>`;
+      const tx = 400; [[`${esc(d.perfil)} · ${esc(d.grado)}`, ""], [`T<tspan font-size="8" dy="3">Ed</tspan><tspan dy="-3"> = ${fmt(TEd, 0)} °C</tspan>`, ""], [`σ<tspan font-size="8" dy="3">Ed</tspan><tspan dy="-3"> = ${fmt(sig, 0)} N/mm²</tspan>`, ""], [`= ${fmt(r.sig, 2)}·f<tspan font-size="8" dy="3">y</tspan><tspan dy="-3">(t)</tspan>`, ""]].forEach(([t], i) => { s += `<text class="dimtxt" x="${tx}" y="${80 + i * 24}">${t}</text>`; });
+      s += `<text class="cargatxt" x="${tx}" y="${80 + 4 * 24 + 10}">${r.elegido ? `basta ${esc(d.grado)}${esc(r.elegido.sub)}` : "ningún subgrado"}</text>`;
     }
   } else if (tipo === "pilar_esquina_sea") {
     const x = 170, top = 50, bot = 280, qy = 1.5 * d.wy * d.by, qz = 1.5 * d.wz * d.bz;

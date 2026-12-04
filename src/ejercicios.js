@@ -294,4 +294,10 @@ export const EJERCICIOS = [
     enunciado: "Pilar de planta intermedia de 4 m (L<sub>fi</sub> = 0,7L) de tubo SHS 200×10 S355 con N<sub>Gk</sub> = 300 kN y N<sub>Qk</sub> = 200 kN (oficinas, ψ = 0,3). Se protege con placas de yeso de 20 mm (λ<sub>p</sub> = 0,2 W/mK, c<sub>p</sub> = 1700 J/kgK, ρ<sub>p</sub> = 945 kg/m³). Comprueba R90. Quita la protección y mira si llegaría a R30.",
     datos: { perfil: "SHS 200×10", conformado: false, acero: "S355", L: 4, kL: "0.7", NGk: 300, NQk: 200, psi: 0.3, tiempo: "90", protegido: true, dp: 20, lp: 0.2, cp: 1700, rhop: 945 },
   },
+  {
+    id: "subgrado-acero", ref: "SX005", tipo: "subgrado_acero", tema: "Materiales",
+    titulo: "Subgrado del acero de una viga IPE 500 a −25 °C",
+    enunciado: "Viga biapoyada de forjado de 10 m, IPE 500 de S355, con G = 26,99 kN/m (losa de 15 cm, tabiquería y peso propio, vigas cada 6 m) y Q = 15 kN/m (ψ<sub>1</sub> = 0,5). La temperatura mínima del aire es −25 °C y la pérdida por radiación −5 °C. ¿Qué subgrado (JR, J0, J2…) hace falta para evitar la rotura frágil? ¿Vale el S355JR previsto?",
+    datos: { perfil: "IPE 500", grado: "S355", sub: "JR", L: 10, G: 26.99, Q: 15, psi1: 0.5, Tmd: -25, dTr: -5, dTotros: 0 },
+  },
 ];
