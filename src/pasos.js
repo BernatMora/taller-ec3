@@ -2538,3 +2538,55 @@ TIPOS.subgrado_acero = {
     ];
   },
 };
+
+// ---------- Estabilidad de pórticos: αcr (EN 1993-1-1 §5.2 y §5.3) ----------
+import * as pt from "./portico.js";
+export function datosPortico(d) {
+  const sec = (n) => { const p = perfil(n); return { A: p.A, I: p.Iy }; };
+  const nP = Math.max(1, Math.round(d.nPlantas)), nV = Math.max(1, Math.round(d.nVanos));
+  const pil = d.pilarInt && d.pilarInt !== d.pilarExt ? { ext: sec(d.pilarExt), int: sec(d.pilarInt) } : sec(d.pilarExt);
+  return {
+    vanos: Array(nV).fill(d.L), alturas: Array(nP).fill(d.h), pilar: pil,
+    viga: Array.from({ length: nP }, (_, f) => sec(f === nP - 1 && d.vigaCub ? d.vigaCub : d.viga)),
+    q: Array.from({ length: nP }, (_, f) => (f === nP - 1 ? d.qCub : d.qPlanta)),
+    base: d.base, m: d.m || nV + 1, enNudos: !!d.enNudos,
+  };
+}
+TIPOS.estabilidad_portico = {
+  nombre: "Estabilidad lateral de un pórtico: imperfecciones y αcr",
+  norma: "EN 1993-1-1 §5.2.1 y §5.3.2 · cálculo matricial del pórtico (rigidez y pandeo global)",
+  campos: [
+    { k: "nVanos", t: "num", n: "Número de vanos", u: "" }, { k: "L", t: "num", n: "Luz de cada vano", u: "m" },
+    { k: "nPlantas", t: "num", n: "Número de plantas", u: "" }, { k: "h", t: "num", n: "Altura de cada planta", u: "m" },
+    { k: "pilarExt", t: "perfil", n: "Pilares exteriores" }, { k: "pilarInt", t: "perfil", n: "Pilares interiores" },
+    { k: "viga", t: "perfil", n: "Vigas de planta" }, { k: "vigaCub", t: "perfil", n: "Vigas de cubierta" },
+    { k: "qPlanta", t: "num", n: "Carga ELU en vigas de planta", u: "kN/m" }, { k: "qCub", t: "num", n: "Carga ELU en vigas de cubierta", u: "kN/m" },
+    { k: "base", t: "lista", n: "Bases de los pilares", op: ["empotrada", "articulada"] },
+    { k: "m", t: "num", n: "Pilares que cuentan para αm (con N ≥ 50 % de la media)", u: "" },
+    { k: "enNudos", t: "bool", n: "Para el pandeo global, cargas concentradas en los nudos" },
+  ],
+  pasos(d) {
+    const md = datosPortico(d), r = pt.estabilidadPortico(md), ok = (x) => (x ? "CUMPLE" : "NO CUMPLE"), nP = md.alturas.length;
+    const pasos = [
+      num({ titulo: "Imperfección global inicial", simbolo: "φ", unidad: "‰", valor: r.imp.phi * 1000, dec: 3,
+        formula: "φ = φ<sub>0</sub>·α<sub>h</sub>·α<sub>m</sub> ; φ<sub>0</sub> = 1/200 ; α<sub>h</sub> = 2/√h (entre 2/3 y 1) ; α<sub>m</sub> = √[0,5(1 + 1/m)]", sustitucion: `h = ${fmt(r.htot, 2)} m → α<sub>h</sub> = ${fmt(r.imp.ah, 3)} ; m = ${md.m} → α<sub>m</sub> = ${fmt(r.imp.am, 3)} → φ = ${fmt(r.imp.phi * 1000, 3)}‰ = 1/${fmt(1 / r.imp.phi, 0)}`, ref: "EN 1993-1-1 §5.3.2(3)",
+        nota: "El desplome inicial se sustituye por fuerzas horizontales equivalentes φ·V en cada planta." }),
+      num({ titulo: `Fuerza horizontal equivalente en ${nP > 1 ? "cubierta" : "la planta"}`, simbolo: "H<sub>" + nP + "</sub>", unidad: "kN", valor: r.Himp[nP - 1] / 1e3, dec: 2,
+        formula: "H<sub>i</sub> = φ·q<sub>i</sub>·ΣL", sustitucion: r.Himp.map((h, f) => `H<sub>${f + 1}</sub> = ${fmt(r.imp.phi * 1000, 3)}‰·${fmt(md.q[f], 1)}·${fmt(r.Lt / 1000, 2)} = ${fmt(h / 1e3, 2)} kN`).join(" ; "), ref: "EN 1993-1-1 §5.3.2(7)" }),
+    ];
+    r.plantas.forEach((p) => {
+      const d0 = info({ titulo: `Desplazamiento entre plantas, planta ${p.planta}`, simbolo: "δ<sub>H,Ed</sub>", unidad: "mm", valor: p.delta, dec: 3,
+        formula: "Cálculo matricial del pórtico con las fuerzas horizontales (desplome relativo de la planta)", sustitucion: `δ<sub>H,Ed,${p.planta}</sub> = ${fmt(p.delta, 3)} mm`, ref: "cálculo elástico de primer orden",
+        nota: "Este valor sale de un cálculo del pórtico por ordenador; en el modo Aprender se da como dato." });
+      pasos.push(d0, num({ titulo: `αcr aproximado, planta ${p.planta}`, simbolo: `α<sub>cr,${p.planta}</sub>`, unidad: "", valor: p.alfa, dec: 2, tol: 0.02,
+        formula: "α<sub>cr</sub> = (H<sub>Ed</sub>/V<sub>Ed</sub>)·(h/δ<sub>H,Ed</sub>)", sustitucion: `(${fmt(p.HEd / 1e3, 2)}/${fmt(p.VEd / 1e3, 1)})·(${fmt(p.h, 0)}/${fmt(p.delta, 3)}) = ${fmt(p.alfa, 2)} ${p.alfa >= 10 ? "≥" : "<"} 10`, ref: "EN 1993-1-1 §5.2.1(4)B ec. 5.2",
+        nota: "H<sub>Ed</sub> y V<sub>Ed</sub> son las sumas de las fuerzas de esa planta y de las de encima." }));
+    });
+    pasos.push(num({ titulo: "αcr por pandeo global del pórtico", simbolo: "α<sub>cr</sub>", unidad: "", valor: r.alfaCr, dec: 2, tol: 0.02,
+      formula: "Menor factor por el que hay que multiplicar las cargas para que el pórtico pandee (análisis de autovalores, K + α<sub>cr</sub>K<sub>G</sub> = 0)", sustitucion: `α<sub>cr</sub> = ${fmt(r.alfaCr, 2)} ; con el método por plantas, ${fmt(r.alfaMin, 2)} → primer orden ${r.alfaCr >= 10 ? "suficiente" : "insuficiente"} → ${ok(r.alfaCr >= 10)}`, ref: "EN 1993-1-1 §5.2.1(3)",
+      nota: "El criterio pide α<sub>cr</sub> ≥ 10 para un cálculo elástico (≥ 15 en plástico). El valor por plantas suele ser conservador." }));
+    if (r.alfaCr < 10 && r.alfaCr > 3) pasos.push(num({ titulo: "Mayoración de las fuerzas horizontales", simbolo: "1/(1 − 1/α<sub>cr</sub>)", unidad: "", valor: r.amplif, dec: 3,
+      formula: "Si 3 ≤ α<sub>cr</sub> < 10, se puede hacer un cálculo de primer orden multiplicando las fuerzas horizontales por 1/(1 − 1/α<sub>cr</sub>)", sustitucion: `1/(1 − 1/${fmt(r.alfaCr, 2)}) = ${fmt(r.amplif, 3)}`, ref: "EN 1993-1-1 §5.2.2(5)B" }));
+    return pasos;
+  },
+};

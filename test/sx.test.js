@@ -668,3 +668,18 @@ test("Tenacidad: SX005 subgrado S355 (EN 1993-1-10)", async () => {
   cerca(r.filas[0].tmax, 21.6, 0.02); assert.equal(r.elegido.sub, "JR");
   assert.equal(r.filas[1].cons, 25); assert.equal(r.elegidoCons.sub, "J0");
 });
+
+test("Pórticos: SX006 y SX008 (αcr)", async () => {
+  const P = await import("../src/portico.js"), F = await import("../src/perfiles.js");
+  const s = (n) => { const p = F.perfil(n); return { A: p.A, I: p.Iy }; };
+  const base = { vanos: [6, 6], alturas: [3.5, 3.5], pilar: { A: 7808, I: 5696e4 }, viga: { A: 8446, I: 23130e4 }, q: [38.9, 38.9] };
+  let r = P.estabilidadPortico({ ...base, base: "empotrada" });
+  cerca(r.Himp[0] / 1e3, 1.44, 0.005); cerca(r.an.desp[r.mod.id(0, 2)].ux, 0.69, 0.01); cerca(r.an.desp[r.mod.id(0, 1)].ux, 0.31, 0.02);
+  cerca(r.alfaCr, 27.06, 0.01);
+  r = P.estabilidadPortico({ ...base, base: "articulada" });
+  cerca(r.an.desp[r.mod.id(0, 2)].ux, 1.79, 0.005); cerca(r.an.desp[r.mod.id(0, 1)].ux, 1.34, 0.005);
+  cerca(r.plantas[0].alfa, 23.99, 0.01); cerca(r.plantas[1].alfa, 8.06, 0.01); cerca(r.alfaCr, 6.79, 0.005); cerca(r.amplif, 1.172, 0.002);
+  r = P.estabilidadPortico({ vanos: [7, 7], alturas: [3.5, 3.5], pilar: { ext: s("HEA 200"), int: s("HEA 220") }, viga: [s("IPE 450"), s("IPE 400")], base: "empotrada", q: [107.3, 82.1], enNudos: true });
+  cerca(r.imp.phi, 3.09e-3, 0.003); cerca(r.Himp[1] / 1e3, 3.55, 0.005); cerca(r.Himp[0] / 1e3, 4.64, 0.005);
+  cerca(r.plantas[0].alfa, 15.66, 0.02); cerca(r.plantas[1].alfa, 8.79, 0.015); cerca(r.alfaCr, 7.51, 0.02);
+});

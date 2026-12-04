@@ -300,4 +300,22 @@ export const EJERCICIOS = [
     enunciado: "Viga biapoyada de forjado de 10 m, IPE 500 de S355, con G = 26,99 kN/m (losa de 15 cm, tabiquería y peso propio, vigas cada 6 m) y Q = 15 kN/m (ψ<sub>1</sub> = 0,5). La temperatura mínima del aire es −25 °C y la pérdida por radiación −5 °C. ¿Qué subgrado (JR, J0, J2…) hace falta para evitar la rotura frágil? ¿Vale el S355JR previsto?",
     datos: { perfil: "IPE 500", grado: "S355", sub: "JR", L: 10, G: 26.99, Q: 15, psi1: 0.5, Tmd: -25, dTr: -5, dTotros: 0 },
   },
+  {
+    id: "alfa-cr-empotrado", ref: "SX006 (a)", tipo: "estabilidad_portico", tema: "Pórticos",
+    titulo: "αcr de un pórtico de dos plantas con bases empotradas",
+    enunciado: "Pórtico de oficinas de 2 vanos de 6 m y 2 plantas de 3,5 m, pilares HEB 200 y vigas IPE 400 de S235, con 38,9 kN/m (1,35G + 1,5Q) en cada planta. Calcula las fuerzas de imperfección y α<sub>cr</sub> para saber si basta un cálculo de primer orden.",
+    datos: { nVanos: 2, L: 6, nPlantas: 2, h: 3.5, pilarExt: "HEB 200", pilarInt: "HEB 200", viga: "IPE 400", vigaCub: "IPE 400", qPlanta: 38.9, qCub: 38.9, m: 3, enNudos: false, base: "empotrada" },
+  },
+  {
+    id: "alfa-cr-articulado", ref: "SX006 (b)", tipo: "estabilidad_portico", tema: "Pórticos",
+    titulo: "El mismo pórtico con bases articuladas",
+    enunciado: "El pórtico del ejemplo anterior con las bases de los pilares articuladas. Comprueba que ahora α<sub>cr</sub> < 10 y calcula cuánto hay que mayorar las fuerzas horizontales.",
+    datos: { nVanos: 2, L: 6, nPlantas: 2, h: 3.5, pilarExt: "HEB 200", pilarInt: "HEB 200", viga: "IPE 400", vigaCub: "IPE 400", qPlanta: 38.9, qCub: 38.9, m: 3, enNudos: false, base: "articulada" },
+  },
+  {
+    id: "estabilidad-lateral", ref: "SX008", tipo: "estabilidad_portico", tema: "Pórticos",
+    titulo: "Estabilidad lateral de un pórtico no arriostrado de dos plantas",
+    enunciado: "Pórtico de 2 vanos de 7 m y 2 plantas de 3,5 m, separado 10 m de los contiguos. Pilares exteriores HEA 200 e interiores HEA 220, vigas IPE 450 en planta e IPE 400 en cubierta, todo S355 y con bases empotradas. Cargas con el viento como principal: 107,3 kN/m en planta y 82,1 kN/m en cubierta. Para el pandeo global las cargas se concentran en los nudos.",
+    datos: { nVanos: 2, L: 7, nPlantas: 2, h: 3.5, pilarExt: "HEA 200", pilarInt: "HEA 220", viga: "IPE 450", vigaCub: "IPE 400", qPlanta: 107.3, qCub: 82.1, base: "empotrada", m: 3, enNudos: true },
+  },
 ];
