@@ -170,6 +170,38 @@ dialog { border: 1px solid var(--line); border-radius: 6px; background: var(--pa
 dialog::backdrop { background: rgb(0 0 0 / .35); }
 dialog textarea { width: 100%; min-height: 12rem; font-family: var(--f-mono); font-size: .8rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink); padding: .5rem; }
 dialog .acc { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; margin-top: .75rem; }
+.solo-imp { display: none; }
+@media print {
+  @page { size: A4; margin: 14mm 12mm 16mm; }
+  :root, :root[data-theme="dark"], :root:not([data-theme="light"]) {
+    --bg: #fff; --paper: #fff; --ink: #111; --muted: #555; --line: #bbb; --grid: #fff;
+    --accent: #1f5f8b; --accent-soft: #eaf1f6; --load: #a23d18; --ok: #22663a; --ok-soft: #e6f2ea; --bad: #a42f2f; --bad-soft: #f8e6e6; color-scheme: light;
+  }
+  body { font-size: 10.5pt; background: #fff; margin: 0; }
+  .top, .lib, .guia, .datos-acciones, .aviso, .seg, .ayuda-modo, .marcador, .barra-prog, .esquema figcaption, form.datos, .no-imp, .veredicto button { display: none !important; }
+  .app { display: block; padding: 0; max-width: none; }
+  .sheet { border: 0; background: none; }
+  .sheet > section { padding: 0 0 .6rem; background: none; }
+  .sheet > section + section { border-top: 1px solid var(--line); padding-top: .6rem; }
+  .solo-imp { display: block; }
+  .cab-imp { display: flex; justify-content: space-between; font-family: var(--f-mono); font-size: 8.5pt; color: var(--muted); border-bottom: 2px solid var(--accent); padding-bottom: .25rem; margin-bottom: .6rem; }
+  .cajetin { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
+  .cajetin h2 { font-size: 16pt; }
+  .cajetin .meta { text-align: left; font-size: 8pt; }
+  .enunciado { max-width: none; }
+  .ficha { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: .8rem; break-inside: avoid; }
+  .esquema { border-color: var(--line); }
+  .esquema svg { min-width: 0; }
+  table.datos-imp { width: 100%; border-collapse: collapse; font-size: 9pt; }
+  table.datos-imp th { text-align: left; font-weight: 400; color: var(--muted); padding: .1rem .4rem .1rem 0; }
+  table.datos-imp td { font-family: var(--f-mono); text-align: right; white-space: nowrap; padding: .1rem 0; }
+  table.datos-imp tr + tr { border-top: 1px solid #e6e6e6; }
+  .paso { break-inside: avoid; padding: .35rem .5rem; }
+  .paso .formula, .paso .sust { overflow: visible; white-space: normal; font-size: 8.5pt; }
+  .veredicto { break-inside: avoid; }
+  a { color: inherit; text-decoration: none; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 
@@ -211,6 +243,8 @@ const PERFILES = listaPerfiles();
 const CLAVE = "taller-ec3-propios";
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// Texto escapado que conserva solo los subíndices y superíndices (los enunciados los usan: N<sub>Ed</sub>).
+const escSub = (s) => esc(s).replace(/&lt;(\/?)(sub|sup)&gt;/g, "<$1$2>");
 
 function leerPropios() { try { return JSON.parse(localStorage.getItem(CLAVE) || "[]"); } catch { return []; } }
 function guardarPropios(l) { try { localStorage.setItem(CLAVE, JSON.stringify(l)); return true; } catch { return false; } }
@@ -326,10 +360,11 @@ function pintarHoja() {
   const v = veredicto(), malos = camposInvalidos(tipo, d);
   $("#hoja").innerHTML = `
     <section>
+      <div class="cab-imp solo-imp"><span>Taller EC3 · Memoria de cálculo</span><span>${new Date().toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" })}</span></div>
       <div class="cajetin">
         <div>
           <h2>${esc(e.titulo)}</h2>
-          <p class="enunciado">${esc(e.enunciado || "")}</p>
+          <p class="enunciado">${escSub(e.enunciado || "")}</p>
         </div>
         <div class="meta">Ref. <b>${esc(e.ref || "—")}</b><br>${esc(tipo.nombre.split(":")[0])}<br>${tipo.norma || "EN 1993-1-1 · γ<sub>M0</sub> = γ<sub>M1</sub> = 1,0"}</div>
       </div>
@@ -339,6 +374,7 @@ function pintarHoja() {
       <figure class="esquema" style="margin:0">${malos.length ? `<p class="aviso" style="padding:2rem 1rem">Completa los datos marcados en rojo para ver el esquema.</p>` : esquema(e.tipo, d)}<figcaption>Esquema a escala aproximada. Se redibuja al cambiar los datos.</figcaption></figure>
       <div>
         <form class="datos" id="datos">${tipo.campos.map((c) => campoHTML(c, d[c.k])).join("")}</form>
+        <table class="datos-imp solo-imp"><caption class="solo-imp" style="text-align:left;font-weight:600;margin-bottom:.2rem">Datos</caption>${tipo.campos.map((c) => `<tr><th>${esc(c.n)}</th><td>${c.t === "bool" ? (d[c.k] ? "sí" : "no") : esc(c.t === "num" ? (esNum(d[c.k]) ? d[c.k].toLocaleString("es-ES", { maximumFractionDigits: 3 }) : "—") : d[c.k])}${c.u ? " " + esc(c.u) : ""}</td></tr>`).join("")}</table>
         <div class="datos-acciones">
           <button class="btn" id="restaurar">Restaurar datos originales</button>
           <button class="btn" id="guardar">Guardar como ejercicio nuevo</button>
@@ -352,6 +388,7 @@ function pintarHoja() {
         <h3>${estado.modo === "juego" ? "Resuélvelo paso a paso" : "Memoria de cálculo"}</h3>
         <div style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap">
           ${estado.modo === "juego" ? `<span class="marcador">${aciertos}/${hechos} acertados · paso ${Math.min(estado.actual + 1, total)} de ${total}</span>` : ""}
+          <button type="button" class="btn no-imp" id="imprimir" title="Imprime o guarda en PDF la memoria completa con los datos, el esquema y todos los pasos">Imprimir memoria</button>
           <div class="seg" role="group" aria-label="Modo">
             <button type="button" data-modo="juego" aria-pressed="${estado.modo === "juego"}">Aprender (paso a paso)</button>
             <button type="button" data-modo="memoria" aria-pressed="${estado.modo === "memoria"}">Calcular (memoria completa)</button>
@@ -376,6 +413,7 @@ function pintarHoja() {
   $("#restaurar").addEventListener("click", () => abrir(estado.id));
   $("#guardar").addEventListener("click", guardarNuevo);
   $("#borrar")?.addEventListener("click", borrar);
+  $("#imprimir").addEventListener("click", imprimir);
   $("#hoja").querySelectorAll("[data-modo]").forEach((b) => b.addEventListener("click", () => { estado.modo = b.dataset.modo; guardarPref("taller-ec3-modo", estado.modo); pintarHoja(); }));
   const inp = $("#resp-in");
   if (inp) {
@@ -385,6 +423,15 @@ function pintarHoja() {
     inp.focus({ preventScroll: true });
   }
   $("#hoja").querySelectorAll("[data-opc]").forEach((b) => b.addEventListener("click", () => comprobar(b.dataset.opc)));
+}
+
+// Imprimir: la memoria siempre sale completa (todos los pasos resueltos), aunque se esté en modo Aprender.
+function imprimir() {
+  const modo = estado.modo;
+  if (modo !== "memoria") { estado.modo = "memoria"; pintarHoja(); }
+  const volver = () => { window.removeEventListener("afterprint", volver); if (estado.modo !== modo) { estado.modo = modo; pintarHoja(); } };
+  window.addEventListener("afterprint", volver);
+  setTimeout(() => { window.print(); if (!("onafterprint" in window)) volver(); }, 50);
 }
 
 function valorTxt(p) {
