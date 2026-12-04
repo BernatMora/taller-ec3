@@ -209,3 +209,52 @@ export function vigaCajonFuego(d) {
   const ky = kyTheta(r.ta), MfiRd = ky * Mfi0;
   return { hw, Af, Aw, A, eps, rAla, rAlma, clase, MfiEd, AmV, ta: r.ta, hist: r.hist, tg: ISO(tiempo), Wpl, Mfi0, mu0, tcr, ky, MfiRd };
 }
+
+// Losa mixta en incendio, método del Anexo D de EN 1994-1-2 (hormigón normal). SX037.
+const D1 = [-28.8, 1.55, -12.6, 0.33, -735, 48.0];
+const D2 = { // [b0, b1, b2, b3, b4] por tiempo: ala inferior, alma, ala superior
+  60: [[951, -1197, -2.32, 86.4, -150.7], [661, -833, -2.96, 537.7, -351.9], [340, -3269, -2.62, 1148.4, -679.8]],
+  90: [[1018, -839, -1.55, 65.1, -108.1], [816, -959, -2.21, 464.9, -340.2], [618, -2786, -1.79, 767.9, -472.0]],
+  120: [[1063, -679, -1.13, 46.7, -82.8], [925, -949, -1.82, 344.2, -267.4], [770, -2460, -1.67, 592.6, -379.0]],
+};
+const D3 = { 60: [1191, -250, -240, -5.01, 1.04, -925], 90: [1342, -256, -235, -5.30, 1.39, -1267], 120: [1387, -238, -227, -4.79, 1.68, -1326] };
+const KS_FRIO = [[20, 1], [300, 1], [400, 0.89], [500, 0.67], [600, 0.4], [700, 0.12], [800, 0.11], [900, 0.08], [1000, 0.05], [1100, 0.03], [1200, 0]];
+// k0,2p,θ para secciones esbeltas (EN 1993-1-2 Tabla E.1): se usa para la chapa grecada
+const TE1 = [[20, 1], [100, 1], [200, 0.89], [300, 0.78], [400, 0.65], [500, 0.53], [600, 0.3], [700, 0.13], [800, 0.07], [900, 0.05], [1000, 0.03], [1100, 0.02], [1200, 0]];
+export function k02Theta(t) {
+  if (t <= 20) return 1;
+  for (let i = 1; i < TE1.length; i++) if (t <= TE1[i][0]) { const [a, b] = [TE1[i - 1], TE1[i]]; return a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0]); }
+  return 0;
+}
+export function kyArmaduraFrio(t) {
+  if (t <= 20) return 1;
+  for (let i = 1; i < KS_FRIO.length; i++) if (t <= KS_FRIO[i][0]) { const [a, b] = [KS_FRIO[i - 1], KS_FRIO[i]]; return a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0]); }
+  return 0;
+}
+export function losaMixtaFuego(d) {
+  const { ht, h1, h2, l1, l2, l3, fyp, Ainf, Aalma, Asup, phiBar, fyBar, u1, u2, u3, alfa, fc, tiempo, L, g, q, psi } = d;
+  const qd = 1.35 * g + 1.5 * q, MEd = qd * L ** 2 / 8, eta = (g + psi * q) / qd, MfiEd = eta * MEd;
+  const ArL = h2 * (l1 + l2) / 2 / (l2 + 2 * Math.sqrt(h2 ** 2 + ((l1 - l2) / 2) ** 2));
+  const phi = (Math.sqrt(h2 ** 2 + (l3 + (l1 - l2) / 2) ** 2) - Math.sqrt(h2 ** 2 + ((l1 - l2) / 2) ** 2)) / l3;
+  const [a0, a1, a2, a3, a4, a5] = D1;
+  const ti = a0 + a1 * h1 + a2 * phi + a3 * ArL + a4 / l3 + a5 * ArL / l3;
+  const tb = D2[tiempo] ? tiempo : 90;
+  const temp = (b) => b[0] + b[1] / l3 + b[2] * ArL + b[3] * phi + b[4] * phi ** 2;
+  const [tInf, tAlma, tSup] = D2[tb].map(temp);
+  const zz = 1 / (1 / Math.sqrt(u1) + 1 / Math.sqrt(u2) + 1 / Math.sqrt(u3));
+  const c = D3[tb];
+  const tBar = c[0] + c[1] * u3 / h2 + c[2] * zz + c[3] * ArL + c[4] * alfa + c[5] / l3;
+  const Abar = Math.PI * phiBar ** 2 / 4;
+  const partes = [
+    { n: "Ala inferior de la chapa", t: tInf, k: k02Theta(tInf), A: Ainf, fy: fyp, z: ht },
+    { n: "Alma de la chapa", t: tAlma, k: k02Theta(tAlma), A: Aalma, fy: fyp, z: ht - h2 / 2 },
+    { n: "Ala superior de la chapa", t: tSup, k: k02Theta(tSup), A: Asup, fy: fyp, z: ht - h2 },
+    { n: "Armadura", t: tBar, k: kyArmaduraFrio(tBar), A: Abar, fy: fyBar, z: ht - u3 },
+  ].map((p) => ({ ...p, Z: p.A * p.k * p.fy / 1e3 }));
+  const Ztot = partes.reduce((s, p) => s + p.Z, 0);
+  const paso = l1 + l3;
+  const zpl = Ztot * 1e3 / (0.85 * paso * fc);
+  const Mnerv = (partes.reduce((s, p) => s + p.Z * p.z, 0) - Ztot * zpl / 2) / 1e3; // kNm por nervio
+  const MfiRd = Mnerv / (paso / 1000);
+  return { qd, MEd, eta, MfiEd, ArL, phi, ti, tInf, tAlma, tSup, zz, tBar, Abar, partes, Ztot, paso, zpl, Mnerv, MfiRd };
+}

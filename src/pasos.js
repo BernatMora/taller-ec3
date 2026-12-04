@@ -2225,3 +2225,47 @@ TIPOS.viga_cajon_fuego = {
     ];
   },
 };
+
+TIPOS.losa_mixta_fuego = {
+  nombre: "Losa mixta en situación de incendio (EN 1994-1-2 Anexo D)",
+  norma: "EN 1994-1-2 Anexo D · hormigón de densidad normal · γ<sub>M,fi</sub> = 1,0",
+  campos: [
+    { k: "tiempo", t: "lista", n: "Resistencia exigida", op: ["60", "90", "120"] },
+    { k: "L", t: "num", n: "Luz (biapoyada)", u: "m" }, { k: "g", t: "num", n: "Carga permanente total", u: "kN/m²" },
+    { k: "q", t: "num", n: "Sobrecarga de uso", u: "kN/m²" }, { k: "psi", t: "num", n: "ψ de la sobrecarga en incendio", u: "" },
+    { k: "ht", t: "num", n: "Canto total de la losa ht", u: "mm" }, { k: "h1", t: "num", n: "Canto de hormigón sobre la chapa h1", u: "mm" },
+    { k: "h2", t: "num", n: "Canto de la chapa h2", u: "mm" },
+    { k: "l1", t: "num", n: "Ancho del nervio arriba l1", u: "mm" }, { k: "l2", t: "num", n: "Ancho del nervio abajo l2", u: "mm" }, { k: "l3", t: "num", n: "Ancho del ala superior de la chapa l3", u: "mm" },
+    { k: "fyp", t: "num", n: "Chapa: límite elástico", u: "N/mm²" },
+    { k: "Ainf", t: "num", n: "Chapa por nervio: área del ala inferior", u: "mm²" }, { k: "Aalma", t: "num", n: "Chapa por nervio: área de las almas", u: "mm²" }, { k: "Asup", t: "num", n: "Chapa por nervio: área del ala superior", u: "mm²" },
+    { k: "phiBar", t: "num", n: "Diámetro de la barra en cada nervio", u: "mm" }, { k: "fyBar", t: "num", n: "Límite elástico de la barra", u: "N/mm²" },
+    { k: "u1", t: "num", n: "Barra: distancia u1 al alma", u: "mm" }, { k: "u2", t: "num", n: "Barra: distancia u2 al otro alma", u: "mm" }, { k: "u3", t: "num", n: "Barra: distancia u3 al ala inferior", u: "mm" },
+    { k: "alfa", t: "num", n: "Ángulo del alma de la chapa", u: "°" }, { k: "fc", t: "num", n: "Hormigón fck", u: "N/mm²" },
+  ],
+  pasos(d0) {
+    const d = { ...d0, tiempo: Number(d0.tiempo) }, r = fg.losaMixtaFuego(d), ok = (x) => (x ? "CUMPLE" : "NO CUMPLE");
+    const pp = r.partes;
+    return [
+      num({ titulo: "Momento de cálculo en incendio", simbolo: "M<sub>fi,d</sub>", unidad: "kNm/m", valor: r.MfiEd, dec: 2,
+        formula: "M<sub>Ed</sub> = (1,35g + 1,5q)L²/8 ; η<sub>fi</sub> = (g + ψq)/(1,35g + 1,5q)", sustitucion: `M<sub>Ed</sub> = ${fmt(r.MEd, 2)} ; η<sub>fi</sub> = ${fmt(r.eta, 3)} → M<sub>fi,d</sub> = ${fmt(r.MfiEd, 2)} kNm/m`, ref: "EN 1994-1-2 §2.4.2" }),
+      num({ titulo: "Factor geométrico del nervio", simbolo: "A/L<sub>r</sub>", unidad: "mm", valor: r.ArL, dec: 1,
+        formula: "A/L<sub>r</sub> = h₂(l₁ + l₂)/2 / [l₂ + 2√(h₂² + ((l₁ − l₂)/2)²)]", sustitucion: `${fmt(r.ArL, 1)} mm`, ref: "EN 1994-1-2 Anexo D",
+        nota: "Es el equivalente al factor de sección de un perfil: área de hormigón del nervio entre superficie expuesta. Cuanto mayor, más lento se calienta." }),
+      num({ titulo: "Factor de vista del ala superior", simbolo: "Φ", unidad: "", valor: r.phi, dec: 3,
+        formula: "Φ = [√(h₂² + (l₃ + (l₁ − l₂)/2)²) − √(h₂² + ((l₁ − l₂)/2)²)]/l₃", sustitucion: `${fmt(r.phi, 3)}`, nota: "Mide cuánto «ve» el fuego el ala superior de la chapa, escondida en el fondo de la greca." }),
+      num({ titulo: "Aislamiento térmico (criterio I)", simbolo: "t<sub>i</sub>", unidad: "min", valor: r.ti, dec: 1,
+        formula: "t<sub>i</sub> = a₀ + a₁h₁ + a₂Φ + a₃A/L<sub>r</sub> + a₄/l₃ + a₅(A/L<sub>r</sub>)/l₃ (Tabla D.1)", sustitucion: `${fmt(r.ti, 1)} min ≥ ${d.tiempo} min → ${ok(r.ti >= d.tiempo)}`, ref: "EN 1994-1-2 D.1",
+        nota: "La cara superior no debe calentarse más de 140 °C de media: depende sobre todo del espesor h₁ de hormigón." }),
+      num({ titulo: "Temperaturas de la chapa", simbolo: "θ<sub>a</sub> ala sup.", unidad: "°C", valor: pp[2].t, dec: 0,
+        formula: "θ = b₀ + b₁/l₃ + b₂A/L<sub>r</sub> + b₃Φ + b₄Φ² (Tabla D.2)", sustitucion: `ala inferior ${fmt(pp[0].t, 0)} °C ; alma ${fmt(pp[1].t, 0)} °C ; ala superior ${fmt(pp[2].t, 0)} °C`, ref: "EN 1994-1-2 D.2" }),
+      num({ titulo: "Temperatura de la armadura del nervio", simbolo: "θ<sub>s</sub>", unidad: "°C", valor: r.tBar, dec: 0,
+        formula: "1/√z = 1/√u₁ + 1/√u₂ + 1/√u₃ ; θ = c₀ + c₁u₃/h₂ + c₂√z... (Tabla D.3)", sustitucion: `√z = ${fmt(r.zz, 3)} → θ<sub>s</sub> = ${fmt(r.tBar, 0)} °C`, ref: "EN 1994-1-2 D.2",
+        nota: "La barra, metida en el nervio, queda mucho más fría que la chapa: por eso en incendio es la que sostiene la losa." }),
+      num({ titulo: "Fuerza de tracción resistente por nervio", simbolo: "ΣZ", unidad: "kN", valor: r.Ztot, dec: 2,
+        formula: "Z<sub>i</sub> = A<sub>i</sub>·k<sub>θ,i</sub>·f<sub>y,i</sub> (chapa: k<sub>0,2p,θ</sub> Tabla E.1 EN 1993-1-2 ; barra estirada en frío: Tabla 3.4 EN 1994-1-2)",
+        sustitucion: pp.map((p) => `${p.n.toLowerCase()} ${fmt(p.k, 3)}·${fmt(p.A, 1)}·${p.fy} = ${fmt(p.Z, 2)}`).join(" ; ") + ` → ΣZ = ${fmt(r.Ztot, 2)} kN` }),
+      num({ titulo: "Momento resistente en incendio", simbolo: "M<sub>fi,Rd</sub>", unidad: "kNm/m", valor: r.MfiRd, dec: 2,
+        formula: "z<sub>pl</sub> = ΣZ/(0,85·f<sub>c</sub>·(l₁ + l₃)) ; M = ΣZ<sub>i</sub>z<sub>i</sub> − ΣZ·z<sub>pl</sub>/2 (por nervio, desde la cara superior)", sustitucion: `z<sub>pl</sub> = ${fmt(r.zpl, 2)} mm → ${fmt(r.Mnerv, 3)} kNm por nervio / ${fmt(r.paso / 1000, 3)} m = ${fmt(r.MfiRd, 2)} ; M<sub>fi,d</sub> = ${fmt(r.MfiEd, 2)} → ${ok(r.MfiEd <= r.MfiRd)}`, ref: "EN 1994-1-2 §4.3.1" }),
+    ];
+  },
+};

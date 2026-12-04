@@ -252,4 +252,10 @@ export const EJERCICIOS = [
     enunciado: "Viga cajón soldada de cubierta, de S355, con 35 m de luz y separada 10 m de las contiguas. Chapas de 25 mm: alas de 450 mm y canto total de 700 mm. Cargas: peso propio 4,32 kN/m, cubierta 5,0 kN/m y nieve 11,25 kN/m (ψ₂ = 0). Expuesta por las 4 caras y sin protección. ¿Alcanza R30?",
     datos: { acero: "S355", h: 700, b: 450, tf: 25, tw: 25, L: 35, gk: 9.32, qk: 11.25, psi: 0, tiempo: 30 },
   },
+  {
+    id: "losa-mixta-fuego", ref: "SX037", tipo: "losa_mixta_fuego", tema: "Resistencia al fuego",
+    titulo: "Losa mixta de un centro comercial, R90",
+    enunciado: "Losa mixta de 140 mm biapoyada con 4,80 m de luz, en un centro comercial (ψ₂ = 0,6). Chapa de perfil reentrante (h₂ = 51 mm, l₁ = 115, l₂ = 140, l₃ = 38 mm, f<sub>yp</sub> = 350 N/mm²) y hormigón C25/30. Cargas: 4,62 kN/m² permanentes (chapa, hormigón y acabados) y 5 kN/m² de uso. Para alcanzar R90 se añade una barra Ø10 B500 en cada nervio. Comprueba aislamiento y capacidad portante.",
+    datos: { tiempo: "90", L: 4.8, g: 4.62, q: 5, psi: 0.6, ht: 140, h1: 89, h2: 51, l1: 115, l2: 140, l3: 38, fyp: 350, Ainf: 120.4, Aalma: 90.4, Asup: 32.7, phiBar: 10, fyBar: 500, u1: 70, u2: 70, u3: 61, alfa: 104, fc: 25 },
+  },
 ];

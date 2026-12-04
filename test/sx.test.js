@@ -608,3 +608,12 @@ test("Fuego: SX036 viga cajón", async () => {
   cerca(r.Mfi0, 4570.6, 0.001); cerca(r.mu0, 0.31, 0.01); cerca(r.tcr, 659, 0.003);
   cerca(r.ta, 646, 0.02); // el SX da 646 °C; con la fórmula paso a paso salen 636 °C
 });
+
+test("Fuego: SX037 losa mixta (EN 1994-1-2 Anexo D)", async () => {
+  const f = await import("../src/fuego.js");
+  const r = f.losaMixtaFuego({ ht: 140, h1: 89, h2: 51, l1: 115, l2: 140, l3: 38, fyp: 350, Ainf: 120.4, Aalma: 90.4, Asup: 32.7, phiBar: 10, fyBar: 500, u1: 70, u2: 70, u3: 61, alfa: 104, fc: 25, tiempo: 90, L: 4.8, g: 4.62, q: 5, psi: 0.6 });
+  cerca(r.MEd, 39.56, 0.002); cerca(r.MfiEd, 21.94, 0.01); cerca(r.ArL, 27, 0.02); cerca(r.phi, 0.119, 0.005); cerca(r.ti, 131.48, 0.01);
+  cerca(r.tInf, 960.29, 0.002); cerca(r.tAlma, 781.6, 0.002); cerca(r.tSup, 580.87, 0.003); cerca(r.zz, 2.72, 0.002); cerca(r.tBar, 364.19, 0.01);
+  cerca(r.partes[0].k, 0.038, 0.02); cerca(r.partes[1].k, 0.081, 0.02); cerca(r.partes[2].k, 0.344, 0.01); cerca(r.partes[3].k, 0.93, 0.005);
+  cerca(r.zpl, 13.79, 0.01); cerca(r.Mnerv, 3.42, 0.01); cerca(r.MfiRd, 22.51, 0.01);
+});

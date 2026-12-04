@@ -667,7 +667,7 @@ function esquema(tipo, d) {
     s += cota(xR + 70, yC, xR + 70, yb, `h = ${fmt(d.h, 2)} m`);
     s += `<text class="dimtxt" x="${xL + 12}" y="${yA + 20}">α = ${fmt(d.alfa, 1)}°</text>`;
     s += `<text class="dimtxt" x="${xC}" y="20" text-anchor="middle">Cargas de viento por pórtico [kN/m], s = ${fmt(d.s, 2)} m, c<tspan font-size="9" dy="3">pi</tspan><tspan dy="-3"> = ${fmt(d.cpi, 1)}</tspan></text>`;
-  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta", "viga_fuego", "pilar_fuego", "curva_parametrica", "viga_fuego_vuelco", "viga_cajon_fuego"].includes(tipo)) {
+  } else if (!["cordon_empresillado", "barra_celosia", "viento_cubierta_cte", "correa_cte", "viento_pilares_cte", "union_cartela", "empalme_pilar", "c_flexion", "c_compresion", "montante_compresion", "montante_traccion", "vigueta_conformada", "union_autorroscante", "montante_flexocompresion", "nieve_cte", "pilar_esquina_sea", "viga_mixta", "viga_mixta_principal", "losa_mixta", "viga_fuego", "pilar_fuego", "curva_parametrica", "viga_fuego_vuelco", "viga_cajon_fuego", "losa_mixta_fuego"].includes(tipo)) {
     const x0 = 40, x1 = 400, yb = 170;
     const n = 14;
     for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n; s += flecha(x, yb - 55, x, yb - 6); }
@@ -1096,6 +1096,27 @@ function esquema(tipo, d) {
       s += `<text class="dimtxt" x="${cx}" y="${cy + Hh / 2 + 20}" text-anchor="middle">cajón ${d.h}×${d.b}, t ${d.tf === d.tw ? d.tf : d.tf + "/" + d.tw}</text>`;
       s += `<text class="dimtxt" x="${cx}" y="${cy + Hh / 2 + 36}" text-anchor="middle">4 caras · A<tspan font-size="8" dy="3">m</tspan><tspan dy="-3">/V = ${fmt(r.AmV, 0)} m⁻¹</tspan></text>`;
       s += `<text class="dimtxt" x="${cx}" y="${cy + Hh / 2 + 52}" text-anchor="middle">θ<tspan font-size="8" dy="3">cr</tspan><tspan dy="-3"> = ${Math.round(r.tcr)} °C</tspan></text>`;
+    }
+  } else if (tipo === "losa_mixta_fuego") {
+    let r; try { r = fg.losaMixtaFuego({ ...d, tiempo: Number(d.tiempo) }); } catch { r = null; }
+    if (r && isFinite(r.MfiRd)) {
+      const sc = Math.min(0.9, 170 / d.ht), x0 = 40, y0 = 50, paso = (d.l1 + d.l3) * sc, n = 2, W = n * paso;
+      const yS = y0 + d.h1 * sc, yB = y0 + d.ht * sc;
+      // hormigón: rectángulo superior + nervios en cola de milano
+      let hz = `M${x0} ${y0} H${x0 + W} V${yS} `;
+      const cs = []; for (let i = n - 1; i >= 0; i--) cs.push(x0 + d.l3 * sc / 2 + i * paso + d.l1 * sc / 2 + d.l3 * sc / 2);
+      for (const c of cs) hz += `L${c + d.l1 * sc / 2} ${yS} L${c + d.l2 * sc / 2} ${yB} L${c - d.l2 * sc / 2} ${yB} L${c - d.l1 * sc / 2} ${yS} `;
+      s += `<path d="${hz}H${x0} Z" fill="var(--muted)" opacity=".22"/>`;
+      let ch = `M${x0} ${yS} `; for (const c of cs.slice().reverse()) ch += `L${c - d.l1 * sc / 2} ${yS} L${c - d.l2 * sc / 2} ${yB} L${c + d.l2 * sc / 2} ${yB} L${c + d.l1 * sc / 2} ${yS} `;
+      s += `<path d="${ch}L${x0 + W} ${yS}" fill="none" stroke="var(--accent)" stroke-width="2.2"/>`;
+      for (const c of cs) s += `<circle cx="${c}" cy="${y0 + (d.ht - d.u3) * sc}" r="${Math.max(d.phiBar * sc / 2, 3)}" fill="#c92a2a"/>`;
+      for (let i = 0; i < 6; i++) { const x = x0 + 10 + i * (W - 20) / 5; s += `<path d="M${x} ${yB + 40} q4 -8 0 -14 q-4 -6 0 -14" fill="none" stroke="#d9480f" stroke-width="1.5"/>`; }
+      s += `<text class="cargatxt" x="${x0}" y="${yB + 58}">fuego ISO 834 por debajo · R${d.tiempo}</text>`;
+      const c0 = cs[cs.length - 1];
+      const tx = x0 + W + 24, ls = [[`aislamiento: ${Math.round(r.ti)} min`, ""], [`barra Ø${d.phiBar}: ${Math.round(r.tBar)} °C`, "#c92a2a"], [`ala sup. chapa: ${Math.round(r.tSup)} °C`, ""], [`alma chapa: ${Math.round(r.tAlma)} °C`, ""], [`ala inf. chapa: ${Math.round(r.tInf)} °C`, ""], [`M<tspan font-size="8" dy="3">fi,Rd</tspan><tspan dy="-3"> = ${fmt(r.MfiRd, 2)} kNm/m</tspan>`, ""]];
+      ls.forEach(([t, c], i) => { s += `<text class="dimtxt" x="${tx}" y="${y0 + 10 + i * 22}"${c ? ` fill="${c}"` : ""}>${t}</text>`; });
+      s += `<path class="dim" d="M${x0 - 10} ${y0} V${yB} M${x0 - 14} ${y0} h8 M${x0 - 14} ${yB} h8"/><text class="dimtxt" x="${x0 - 14}" y="${(y0 + yB) / 2}" text-anchor="end">${d.ht}</text>`;
+      s += `<text class="dimtxt" x="${x0}" y="${y0 - 10}">un nervio cada ${d.l1 + d.l3} mm</text>`;
     }
   } else if (tipo === "pilar_esquina_sea") {
     const x = 170, top = 50, bot = 280, qy = 1.5 * d.wy * d.by, qz = 1.5 * d.wz * d.bz;
