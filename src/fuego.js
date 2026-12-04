@@ -52,7 +52,7 @@ export function aceroProtegido({ ApV, dp, lp, cp, rhop, tFin, dt = 5, curva = IS
     const tg = curva((i + 1) * dt / 60), ca = caAcero(ta);
     const phi = cp * rhop / (ca * rho) * dp * ApV;
     let d = lp * ApV / dp / (ca * rho) * (tg - ta) / (1 + phi / 3) * dt - (Math.exp(phi / 10) - 1) * (tg - tgPrev);
-    if (tg > ta && d < 0) d = 0;
+    if (tg > tgPrev && d < 0) d = 0;
     ta += d; tgPrev = tg;
     if ((i + 1) * dt % 60 === 0) hist.push([(i + 1) * dt / 60, tg, ta]);
   }
@@ -94,13 +94,18 @@ export const etaFi = (G, Q, psi) => (G + psi * Q) / (1.35 * G + 1.5 * Q);
 
 // Temperatura del acero para un elemento en I (sin proteger con ksh, o protegido)
 export function temperaturaI(p, d) {
-  const prot = !!d.protegido;
+  const prot = !!d.protegido, param = d.curva === "parametrica";
+  const curva = param ? curvaParametrica({ G: d.Gamma, tmax: d.tmaxP / 60, x: d.xP ?? 1 }).theta : ISO;
+  const tFin = param ? Math.max(240, d.tiempo) : d.tiempo;
   const AmV = factorSeccionI(p, { caras: d.caras, tipo: prot ? d.tipoProt : "contorno" });
   const AmVb = factorSeccionI(p, { caras: d.caras, tipo: "cajon" });
   const ksh = prot ? 1 : Math.min(1, 0.9 * AmVb / AmV);
-  const r = prot ? aceroProtegido({ ApV: AmV, dp: d.dp / 1000, lp: d.lp, cp: d.cp, rhop: d.rhop, tFin: d.tiempo, dt: 30 })
-    : aceroSinProteger({ AmV, ksh, tFin: d.tiempo });
-  return { prot, AmV, AmVb, ksh, ta: r.ta, hist: r.hist, tg: ISO(d.tiempo) };
+  const r = prot ? aceroProtegido({ ApV: AmV, dp: d.dp / 1000, lp: d.lp, cp: d.cp, rhop: d.rhop, tFin, dt: 30, curva })
+    : aceroSinProteger({ AmV, ksh, tFin, curva });
+  if (!param) return { prot, param, AmV, AmVb, ksh, ta: r.ta, hist: r.hist, tg: ISO(d.tiempo), curva };
+  let im = 0; r.hist.forEach((h, i) => { if (h[2] > r.hist[im][2]) im = i; });
+  const tgMax = Math.max(...r.hist.map((h) => h[1]));
+  return { prot, param, AmV, AmVb, ksh, ta: r.hist[im][2], tAtMax: r.hist[im][0], hist: r.hist, tg: tgMax, curva };
 }
 
 export function vigaFuego(p, d) {
@@ -129,4 +134,41 @@ export function pilarFuego(p, d) {
   const alfa = 0.65 * Math.sqrt(235 / fy), chi = Math.min(1, CURVA_FUEGO(lamT, alfa)), phi = 0.5 * (1 + alfa * lamT + lamT ** 2);
   const NbfiRd = chi * p.A * ky * fy / 1e3;
   return { NEd, eta, NfiEd, ...T, ky, kE, cl, Lfi, Ncr, lam, lamT, alfa, phi, chi, NbfiRd };
+}
+
+// Curva paramétrica (EN 1991-1-2 Anexo A). G = Γ, tmax en horas, x = 1 (ventilación) o tlim·Γ/t*max (combustible)
+export function curvaParametrica({ G, tmax, x = 1, Glim = G }) {
+  const tsMax = tmax * (x === 1 ? G : Glim);
+  const calent = (ts) => 20 + 1325 * (1 - 0.324 * Math.exp(-0.2 * ts) - 0.204 * Math.exp(-1.7 * ts) - 0.472 * Math.exp(-19 * ts));
+  const thMax = calent(tsMax);
+  const tsMaxG = tmax * G;
+  const vel = tsMaxG <= 0.5 ? 625 : tsMaxG < 2 ? 250 * (3 - tsMaxG) : 250;
+  const theta = (tmin) => {
+    const th = tmin / 60;
+    if (th <= tmax) return calent(th * (x === 1 ? G : Glim));
+    return Math.max(20, thMax - vel * (th * G - tsMaxG * x));
+  };
+  return { tsMax, thMax, vel, theta };
+}
+
+// Datos del compartimento → parámetros de la curva paramétrica (SX042)
+const E1 = [[25, 1.1], [250, 1.5], [2500, 1.9], [5000, 2.0], [10000, 2.13]];
+export function compartimento(d) {
+  const { a, b, h, hop, bop, nop, qfk, dq2 = 1, dn = 1, rhoS, cS, lS, rhoW, cW, lW, tlimMin = 20 } = d;
+  const Af = a * b, At = 2 * Af + 2 * (a + b) * h, Av = nop * hop * bop;
+  let dq1 = E1[E1.length - 1][1];
+  if (Af <= 25) dq1 = 1.1; else for (let i = 1; i < E1.length; i++) if (Af <= E1[i][0]) { dq1 = E1[i - 1][1] + (E1[i][1] - E1[i - 1][1]) * (Af - E1[i - 1][0]) / (E1[i][0] - E1[i - 1][0]); break; }
+  const qfd = qfk * dq1 * dq2 * dn;
+  const bS = Math.sqrt(rhoS * cS * lS), bW = Math.sqrt(rhoW * cW * lW);
+  const Aw = 2 * (a + b) * h - Av;
+  const bm = (2 * Af * bS + Aw * bW) / (At - Av);
+  const O = Av * Math.sqrt(hop) / At;
+  const G = (O / bm) ** 2 / (0.04 / 1160) ** 2;
+  const qtd = qfd * Af / At, tlim = tlimMin / 60;
+  const tvent = 0.2e-3 * qtd / O, tmax = Math.max(tvent, tlim), ventilacion = tvent >= tlim;
+  const Olim = 0.1e-3 * qtd / tlim, Glim = (Olim / bm) ** 2 / (0.04 / 1160) ** 2;
+  const x = ventilacion ? 1 : tlim * G / (tmax * G);
+  const c = curvaParametrica({ G, tmax, x, Glim });
+  const okO = O >= 0.02 && O <= 0.2, okB = bm >= 100 && bm <= 2200, okQ = qtd >= 50 && qtd <= 1000;
+  return { Af, At, Av, dq1, qfd, bS, bW, bm, O, G, qtd, tvent, tlim, tmax, ventilacion, Olim, Glim, x, ...c, okO, okB, okQ };
 }

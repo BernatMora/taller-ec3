@@ -2005,7 +2005,11 @@ TIPOS.losa_mixta = {
 // ---------- Fuego (EN 1993-1-2) ----------
 import * as fg from "./fuego.js";
 const CAMPOS_FUEGO = [
-  { k: "tiempo", t: "num", n: "Resistencia exigida (curva normalizada ISO 834)", u: "min" },
+  { k: "curva", t: "lista", n: "Curva de fuego", op: ["ISO 834", "parametrica"] },
+  { k: "tiempo", t: "num", n: "Resistencia exigida (con la curva ISO 834)", u: "min" },
+  { k: "Gamma", t: "num", n: "Curva paramétrica: Γ", u: "" },
+  { k: "tmaxP", t: "num", n: "Curva paramétrica: tmax", u: "min" },
+  { k: "xP", t: "num", n: "Curva paramétrica: x (1 si la controla la ventilación)", u: "" },
   { k: "caras", t: "lista", n: "Caras expuestas", op: ["4", "3"] },
   { k: "protegido", t: "bool", n: "Con protección contra el fuego" },
   { k: "tipoProt", t: "lista", n: "Tipo de protección (si la hay)", op: ["contorno", "cajon"] },
@@ -2015,7 +2019,7 @@ const CAMPOS_FUEGO = [
   { k: "rhop", t: "num", n: "Protección: densidad ρp", u: "kg/m³" },
 ];
 const NORMA_FUEGO = "EN 1991-1-2 · EN 1993-1-2 · γ<sub>M,fi</sub> = 1,0 · combinación accidental G + ψ<sub>2</sub>Q";
-const datosFuego = (d) => ({ ...d, caras: Number(d.caras) });
+const datosFuego = (d) => ({ ...d, caras: Number(d.caras), curva: d.curva === "parametrica" ? "parametrica" : "iso" });
 
 function pasosTemperatura(r, d) {
   const okp = r.prot;
@@ -2027,11 +2031,19 @@ function pasosTemperatura(r, d) {
   ];
   if (!okp) pasos.push(num({ titulo: "Efecto sombra", simbolo: "k<sub>sh</sub>", unidad: "", valor: r.ksh, dec: 3,
     formula: "k<sub>sh</sub> = 0,9·(A<sub>m</sub>/V)<sub>b</sub>/(A<sub>m</sub>/V) (perfiles en I, fuego normalizado)", sustitucion: `0,9·${fmt(r.AmVb, 0)}/${fmt(r.AmV, 0)} = ${fmt(r.ksh, 3)} → factor efectivo ${fmt(r.ksh * r.AmV, 0)} m⁻¹`, ref: "EN 1993-1-2 §4.2.5.1 (4.26a)" }));
-  pasos.push(num({ titulo: `Temperatura del acero a los ${d.tiempo} min`, simbolo: "θ<sub>a</sub>", unidad: "°C", valor: r.ta, dec: 0, tol: 0.01,
-    formula: okp ? "Δθ<sub>a</sub> = λ<sub>p</sub>(A<sub>p</sub>/V)/(d<sub>p</sub>c<sub>a</sub>ρ<sub>a</sub>)·(θ<sub>g</sub> − θ<sub>a</sub>)/(1 + φ/3)·Δt − (e<sup>φ/10</sup> − 1)Δθ<sub>g</sub> ; φ = c<sub>p</sub>ρ<sub>p</sub>d<sub>p</sub>(A<sub>p</sub>/V)/(c<sub>a</sub>ρ<sub>a</sub>)"
-      : "Δθ<sub>a</sub> = k<sub>sh</sub>(A<sub>m</sub>/V)/(c<sub>a</sub>ρ<sub>a</sub>)·ḣ<sub>net</sub>·Δt ; ḣ<sub>net</sub> = 25(θ<sub>g</sub> − θ<sub>a</sub>) + 0,7σ[(θ<sub>g</sub>+273)⁴ − (θ<sub>a</sub>+273)⁴]",
-    sustitucion: `Paso a paso con Δt = ${okp ? 30 : 5} s y θ<sub>g</sub> = 20 + 345·log(8t + 1) → gas ${fmt(r.tg, 0)} °C, acero ${fmt(r.ta, 0)} °C`,
-    ref: okp ? "EN 1993-1-2 §4.2.5.2" : "EN 1993-1-2 §4.2.5.1", nota: "Este paso es un cálculo iterativo: en el modo Aprender se da como dato para seguir." }));
+  const formulaT = okp ? "Δθ<sub>a</sub> = λ<sub>p</sub>(A<sub>p</sub>/V)/(d<sub>p</sub>c<sub>a</sub>ρ<sub>a</sub>)·(θ<sub>g</sub> − θ<sub>a</sub>)/(1 + φ/3)·Δt − (e<sup>φ/10</sup> − 1)Δθ<sub>g</sub> ; φ = c<sub>p</sub>ρ<sub>p</sub>d<sub>p</sub>(A<sub>p</sub>/V)/(c<sub>a</sub>ρ<sub>a</sub>)"
+    : "Δθ<sub>a</sub> = k<sub>sh</sub>(A<sub>m</sub>/V)/(c<sub>a</sub>ρ<sub>a</sub>)·ḣ<sub>net</sub>·Δt ; ḣ<sub>net</sub> = 25(θ<sub>g</sub> − θ<sub>a</sub>) + 0,7σ[(θ<sub>g</sub>+273)⁴ − (θ<sub>a</sub>+273)⁴]";
+  if (r.param) {
+    const c = fg.curvaParametrica({ G: d.Gamma, tmax: d.tmaxP / 60, x: d.xP ?? 1 });
+    pasos.push(num({ titulo: "Temperatura máxima del gas (curva paramétrica)", simbolo: "θ<sub>máx</sub>", unidad: "°C", valor: c.thMax, dec: 0,
+      formula: "t* = Γ·t ; θ<sub>g</sub> = 20 + 1325(1 − 0,324e<sup>−0,2t*</sup> − 0,204e<sup>−1,7t*</sup> − 0,472e<sup>−19t*</sup>)", sustitucion: `t*<sub>máx</sub> = ${fmt(d.tmaxP / 60, 3)}·${d.Gamma} = ${fmt(c.tsMax, 3)} h → θ<sub>máx</sub> = ${fmt(c.thMax, 0)} °C ; enfriamiento a ${fmt(c.vel, 0)} °C por hora de t*`,
+      ref: "EN 1991-1-2 Anexo A", nota: "Γ se calcula con el compartimento real (ficha «Curva paramétrica de un compartimento»). Si Γ > 1 el fuego es más rápido que el normalizado." }));
+  }
+  pasos.push(num({ titulo: r.param ? "Temperatura máxima del acero durante todo el incendio" : `Temperatura del acero a los ${d.tiempo} min`, simbolo: r.param ? "θ<sub>a,máx</sub>" : "θ<sub>a</sub>", unidad: "°C", valor: r.ta, dec: 0, tol: 0.01,
+    formula: formulaT,
+    sustitucion: r.param ? `Paso a paso con Δt = ${okp ? 30 : 5} s hasta que el acero empieza a enfriarse → máximo ${fmt(r.ta, 0)} °C a los ${fmt(r.tAtMax, 0)} min`
+      : `Paso a paso con Δt = ${okp ? 30 : 5} s y θ<sub>g</sub> = 20 + 345·log(8t + 1) → gas ${fmt(r.tg, 0)} °C, acero ${fmt(r.ta, 0)} °C`,
+    ref: okp ? "EN 1993-1-2 §4.2.5.2" : "EN 1993-1-2 §4.2.5.1", nota: r.param ? "Con un fuego real la pieza debe resistir el incendio completo, incluido el enfriamiento: se comprueba con la temperatura máxima. El acero llega a su máximo después que el gas." : "Este paso es un cálculo iterativo: en el modo Aprender se da como dato para seguir." }));
   pasos[pasos.length - 1].tipo = "info";
   return pasos;
 }
@@ -2103,6 +2115,38 @@ TIPOS.pilar_fuego = {
         formula: "α = 0,65√(235/f<sub>y</sub>) ; φ = 0,5(1 + αλ̄<sub>θ</sub> + λ̄<sub>θ</sub>²) ; χ = 1/(φ + √(φ² − λ̄<sub>θ</sub>²))", sustitucion: `α = ${fmt(r.alfa, 3)} ; φ = ${fmt(r.phi, 3)} → χ<sub>fi</sub> = ${fmt(r.chi, 3)}` }),
       num({ titulo: "Resistencia a pandeo en incendio", simbolo: "N<sub>b,fi,Rd</sub>", unidad: "kN", valor: r.NbfiRd, dec: 1,
         formula: "N<sub>b,fi,Rd</sub> = χ<sub>fi</sub>·A·k<sub>y,θ</sub>·f<sub>y</sub>/γ<sub>M,fi</sub>", sustitucion: `${fmt(r.chi, 3)}·${fmt(p.A, 0)}·${fmt(r.ky, 3)}·${m.fy} = ${fmt(r.NbfiRd, 1)} ; N<sub>fi,Ed</sub> = ${fmt(r.NfiEd, 1)} → ${ok(r.NfiEd <= r.NbfiRd)}`, ref: "EN 1993-1-2 §4.2.3.2" }),
+    ];
+  },
+};
+
+TIPOS.curva_parametrica = {
+  nombre: "Curva paramétrica de incendio de un compartimento (EN 1991-1-2 Anexo A)",
+  norma: "EN 1991-1-2 Anexos A y E",
+  campos: [
+    { k: "a", t: "num", n: "Ancho del compartimento", u: "m" }, { k: "b", t: "num", n: "Largo del compartimento", u: "m" }, { k: "h", t: "num", n: "Altura libre", u: "m" },
+    { k: "nop", t: "num", n: "Número de ventanas", u: "" }, { k: "bop", t: "num", n: "Ancho de cada ventana", u: "m" }, { k: "hop", t: "num", n: "Alto de las ventanas", u: "m" },
+    { k: "qfk", t: "num", n: "Carga de fuego característica qf,k (oficinas 511)", u: "MJ/m²" },
+    { k: "dq2", t: "num", n: "δq2 por el uso (oficinas 1,0)", u: "" }, { k: "dn", t: "num", n: "δn por medidas activas (sin ellas 1,0)", u: "" },
+    { k: "tlimMin", t: "lista", n: "Velocidad de desarrollo del fuego (tlim)", op: ["25", "20", "15"] },
+    { k: "rhoS", t: "num", n: "Suelo y techo: densidad", u: "kg/m³" }, { k: "cS", t: "num", n: "Suelo y techo: calor específico", u: "J/kgK" }, { k: "lS", t: "num", n: "Suelo y techo: conductividad", u: "W/mK" },
+    { k: "rhoW", t: "num", n: "Paredes: densidad", u: "kg/m³" }, { k: "cW", t: "num", n: "Paredes: calor específico", u: "J/kgK" }, { k: "lW", t: "num", n: "Paredes: conductividad", u: "W/mK" },
+  ],
+  pasos(d0) {
+    const d = { ...d0, tlimMin: Number(d0.tlimMin) }, r = fg.compartimento(d);
+    const dentro = (ok) => (ok ? "dentro del rango del método" : "FUERA del rango: el método no es aplicable");
+    return [
+      num({ titulo: "Carga de fuego de cálculo", simbolo: "q<sub>f,d</sub>", unidad: "MJ/m²", valor: r.qfd, dec: 0,
+        formula: "q<sub>f,d</sub> = q<sub>f,k</sub>·δ<sub>q1</sub>·δ<sub>q2</sub>·δ<sub>n</sub> ; δ<sub>q1</sub> interpolado en la Tabla E.1 con A<sub>f</sub>", sustitucion: `A<sub>f</sub> = ${fmt(r.Af, 1)} m² → δ<sub>q1</sub> = ${fmt(r.dq1, 3)} → ${d.qfk}·${fmt(r.dq1, 3)}·${d.dq2}·${d.dn} = ${fmt(r.qfd, 0)} MJ/m²`, ref: "EN 1991-1-2 Anexo E" }),
+      num({ titulo: "Absortividad térmica media de los cerramientos", simbolo: "b", unidad: "J/m²s<sup>½</sup>K", valor: r.bm, dec: 0,
+        formula: "b<sub>i</sub> = √(ρcλ) ; b = Σb<sub>i</sub>A<sub>i</sub>/(A<sub>t</sub> − A<sub>v</sub>)", sustitucion: `suelo/techo ${fmt(r.bS, 0)} ; paredes ${fmt(r.bW, 0)} ; A<sub>t</sub> = ${fmt(r.At, 2)} ; A<sub>v</sub> = ${fmt(r.Av, 2)} m² → b = ${fmt(r.bm, 0)} (${dentro(r.okB)})`, ref: "EN 1991-1-2 Anexo A(1)" }),
+      num({ titulo: "Factor de aberturas", simbolo: "O", unidad: "m<sup>½</sup>", valor: r.O, dec: 4,
+        formula: "O = A<sub>v</sub>√h<sub>eq</sub>/A<sub>t</sub> (0,02 ≤ O ≤ 0,20)", sustitucion: `${fmt(r.Av, 2)}·√${d.hop}/${fmt(r.At, 2)} = ${fmt(r.O, 4)} (${dentro(r.okO)})`, ref: "EN 1991-1-2 Anexo A(3)" }),
+      num({ titulo: "Factor de tiempo", simbolo: "Γ", unidad: "", valor: r.G, dec: 3,
+        formula: "Γ = (O/b)²/(0,04/1160)²", sustitucion: `(${fmt(r.O, 4)}/${fmt(r.bm, 0)})²/(0,04/1160)² = ${fmt(r.G, 3)}`, nota: "Γ = 1 reproduce aproximadamente la curva ISO 834. Más ventanas o paredes más aislantes dan Γ mayor: fuego más rápido y más caliente." }),
+      num({ titulo: "Instante del máximo", simbolo: "t<sub>máx</sub>", unidad: "h", valor: r.tmax, dec: 3,
+        formula: "q<sub>t,d</sub> = q<sub>f,d</sub>A<sub>f</sub>/A<sub>t</sub> ; t<sub>máx</sub> = máx(0,2·10⁻³q<sub>t,d</sub>/O ; t<sub>lim</sub>)", sustitucion: `q<sub>t,d</sub> = ${fmt(r.qtd, 1)} MJ/m² → máx(${fmt(r.tvent, 3)} ; ${fmt(r.tlim, 3)}) = ${fmt(r.tmax, 3)} h (${fmt(r.tmax * 60, 1)} min) → incendio controlado por ${r.ventilacion ? "la ventilación" : "el combustible"}` }),
+      num({ titulo: "Temperatura máxima del gas", simbolo: "θ<sub>máx</sub>", unidad: "°C", valor: r.thMax, dec: 0,
+        formula: "t*<sub>máx</sub> = t<sub>máx</sub>·Γ ; θ = 20 + 1325(1 − 0,324e<sup>−0,2t*</sup> − 0,204e<sup>−1,7t*</sup> − 0,472e<sup>−19t*</sup>)", sustitucion: `t*<sub>máx</sub> = ${fmt(r.tsMax, 3)} h → θ<sub>máx</sub> = ${fmt(r.thMax, 0)} °C ; después se enfría a ${fmt(r.vel, 0)} °C por hora de t*`, ref: "EN 1991-1-2 Anexo A(10)" }),
     ];
   },
 };

@@ -580,3 +580,15 @@ test("Fuego: SX046 viga, SX043 y SX044 pilar", async () => {
   cerca(c2.AmV, 159, 0.003); cerca(c2.ta, 554, 0.002); cerca(c2.ky, 0.613, 0.003); cerca(c2.kE, 0.444, 0.003);
   cerca(c2.lamT, 0.825, 0.002); cerca(c2.chi, 0.581, 0.002); cerca(c2.NbfiRd, 825, 0.002);
 });
+
+test("Fuego paramétrico: SX042, SX045, SX047", async () => {
+  const f = await import("../src/fuego.js");
+  const c = f.compartimento({ a: 8.5, b: 10, h: 3.15, hop: 1.537, bop: 3.85, nop: 4, qfk: 511, rhoS: 2300, cS: 840, lS: 1.57, rhoW: 500, cW: 840, lW: 0.22, tlimMin: 20 });
+  cerca(c.At, 286.55, 0.001); cerca(c.bm, 1234, 0.002); cerca(c.O, 0.1024, 0.002); cerca(c.G, 5.791, 0.002);
+  cerca(c.qtd, 181.8, 0.01); cerca(c.tmax, 0.355, 0.01); cerca(c.thMax, 1052, 0.002); assert.ok(c.ventilacion);
+  const g = f.curvaParametrica({ G: 1.372, tmax: 0.56 }); cerca(g.thMax, 904, 0.002); cerca(g.vel, 558, 0.002);
+  const pil = f.pilarFuego(perfil("HEB 180"), { fy: 355, L: 3.5, NGk: 370, NQk: 350, psi: 0.3, kL: 0.7, caras: 4, protegido: true, tipoProt: "cajon", dp: 20, lp: 0.2, cp: 1700, rhop: 800, curva: "parametrica", Gamma: 1.372, tmaxP: 33.6, tiempo: 60 });
+  cerca(pil.AmV, 110, 0.005); cerca(pil.ta, 427, 0.003); cerca(pil.tAtMax, 77, 0.03); cerca(pil.ky, 0.941, 0.005); cerca(pil.NbfiRd, 1260, 0.01);
+  const v = f.vigaFuego(perfil("IPE 300"), { fy: 275, L: 7.4, gk: 4.8, qk: 7.8, psi: 0.3, caras: 3, protegido: true, tipoProt: "contorno", dp: 10, lp: 0.12, cp: 1100, rhop: 550, curva: "parametrica", Gamma: 5.794, tmaxP: 22, tiempo: 60 });
+  cerca(v.ta, 582, 0.002); cerca(v.ky, 0.525, 0.005); cerca(v.MfiRd, 106.7, 0.005); cerca(v.VfiRd, 214.1, 0.005);
+});
